@@ -3,22 +3,14 @@ package com.example.aisports
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.ImageFormat
-import android.graphics.Matrix
-import android.graphics.Rect
-import android.graphics.YuvImage
-import android.media.Image
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,11 +53,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -81,15 +72,11 @@ import com.google.mlkit.vision.pose.PoseDetector
 import com.google.mlkit.vision.pose.PoseLandmark
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import kotlinx.coroutines.delay
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.random.Random
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Color as AndroidColor
-import android.graphics.Paint as AndroidPaint
 
 data class NormalizedPosePoint(
     val x: Float,
@@ -233,37 +220,7 @@ private val ALL_POSE_CONNECTIONS = listOf(
     PoseLandmark.RIGHT_ANKLE to PoseLandmark.RIGHT_FOOT_INDEX,
 )
 
-private val DISPLAY_POSE_CONNECTIONS = listOf(
-    PoseLandmark.LEFT_SHOULDER to PoseLandmark.RIGHT_SHOULDER,
-    PoseLandmark.LEFT_SHOULDER to PoseLandmark.LEFT_HIP,
-    PoseLandmark.RIGHT_SHOULDER to PoseLandmark.RIGHT_HIP,
-    PoseLandmark.LEFT_HIP to PoseLandmark.RIGHT_HIP,
-    PoseLandmark.LEFT_SHOULDER to PoseLandmark.LEFT_ELBOW,
-    PoseLandmark.LEFT_ELBOW to PoseLandmark.LEFT_WRIST,
-    PoseLandmark.RIGHT_SHOULDER to PoseLandmark.RIGHT_ELBOW,
-    PoseLandmark.RIGHT_ELBOW to PoseLandmark.RIGHT_WRIST,
-    PoseLandmark.LEFT_HIP to PoseLandmark.LEFT_KNEE,
-    PoseLandmark.LEFT_KNEE to PoseLandmark.LEFT_ANKLE,
-    PoseLandmark.RIGHT_HIP to PoseLandmark.RIGHT_KNEE,
-    PoseLandmark.RIGHT_KNEE to PoseLandmark.RIGHT_ANKLE,
-)
-
-private val DISPLAY_POSE_JOINTS = listOf(
-    PoseLandmark.LEFT_SHOULDER,
-    PoseLandmark.RIGHT_SHOULDER,
-    PoseLandmark.LEFT_ELBOW,
-    PoseLandmark.RIGHT_ELBOW,
-    PoseLandmark.LEFT_WRIST,
-    PoseLandmark.RIGHT_WRIST,
-    PoseLandmark.LEFT_HIP,
-    PoseLandmark.RIGHT_HIP,
-    PoseLandmark.LEFT_KNEE,
-    PoseLandmark.RIGHT_KNEE,
-    PoseLandmark.LEFT_ANKLE,
-    PoseLandmark.RIGHT_ANKLE,
-)
-
-private const val MIN_DRAW_LIKELIHOOD = 0.35f
+private const val CAMERA_LOG_TAG = "PoseCamera"
 
 private class JumpingJackCounter {
     private var currentPhase = JumpingJackPhase.CLOSED
@@ -462,6 +419,7 @@ private fun JumpingJackScreen(
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -481,7 +439,6 @@ private fun JumpingJackScreen(
     }
 
     val posePointsState = remember { mutableStateOf<Map<Int, NormalizedPosePoint>>(emptyMap()) }
-    val cameraFrameState = remember { mutableStateOf<Bitmap?>(null) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     var cameraSettings by remember { mutableStateOf(CameraSettings()) }
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -505,7 +462,6 @@ private fun JumpingJackScreen(
             cameraExecutor = cameraExecutor,
             poseDetector = poseDetector,
             posePointsState = posePointsState,
-            cameraFrameState = cameraFrameState,
             settings = cameraSettings,
         )
     }
@@ -559,19 +515,17 @@ private fun JumpingJackScreen(
                 .onSizeChanged { previewSize = it }
                 .background(Color.Black),
         ) {
-            val cameraFrame = cameraFrameState.value
-            if (cameraFrame == null) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 AndroidView(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationZ = cameraSettings.rotationDegrees.toFloat()
+                            scaleX = if (cameraSettings.mirrorPreview) -1f else 1f
+                        },
                     factory = { previewView },
                 )
-            } else {
-                Image(
-                    bitmap = cameraFrame.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
+                PoseOverlay(points = posePointsState.value)
             }
 
             TrainingInfoPanel(
@@ -615,6 +569,7 @@ private fun RhythmJumpScreen(
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -634,7 +589,6 @@ private fun RhythmJumpScreen(
     }
 
     val posePointsState = remember { mutableStateOf<Map<Int, NormalizedPosePoint>>(emptyMap()) }
-    val cameraFrameState = remember { mutableStateOf<Bitmap?>(null) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     var cameraSettings by remember { mutableStateOf(CameraSettings()) }
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -670,7 +624,6 @@ private fun RhythmJumpScreen(
             cameraExecutor = cameraExecutor,
             poseDetector = poseDetector,
             posePointsState = posePointsState,
-            cameraFrameState = cameraFrameState,
             settings = cameraSettings,
         )
     }
@@ -825,19 +778,17 @@ private fun RhythmJumpScreen(
                 .onSizeChanged { previewSize = it }
                 .background(Color.Black),
         ) {
-            val cameraFrame = cameraFrameState.value
-            if (cameraFrame == null) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 AndroidView(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationZ = cameraSettings.rotationDegrees.toFloat()
+                            scaleX = if (cameraSettings.mirrorPreview) -1f else 1f
+                        },
                     factory = { previewView },
                 )
-            } else {
-                Image(
-                    bitmap = cameraFrame.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
+                PoseOverlay(points = posePointsState.value)
             }
 
             RhythmJumpOverlay(
@@ -1218,20 +1169,10 @@ private fun ChoiceChip(
 @Composable
 private fun PoseOverlay(
     points: Map<Int, NormalizedPosePoint>,
-    mirrorPreview: Boolean,
-    rotationDegrees: Int,
 ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
         fun transform(p: NormalizedPosePoint): Offset {
-            val x1 = if (mirrorPreview) 1f - p.x else p.x
-            val y1 = p.y
-            val rotated = when (rotationDegrees) {
-                90 -> Offset(1f - y1, x1)
-                180 -> Offset(1f - x1, 1f - y1)
-                270 -> Offset(y1, 1f - x1)
-                else -> Offset(x1, y1)
-            }
-            return Offset(rotated.x * size.width, rotated.y * size.height)
+            return Offset(p.x * size.width, p.y * size.height)
         }
 
         for ((a, b) in ALL_POSE_CONNECTIONS) {
@@ -1263,7 +1204,6 @@ private fun startCamera(
     cameraExecutor: ExecutorService,
     poseDetector: PoseDetector,
     posePointsState: MutableState<Map<Int, NormalizedPosePoint>>,
-    cameraFrameState: MutableState<Bitmap?>,
     settings: CameraSettings,
 ) {
     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
@@ -1289,38 +1229,42 @@ private fun startCamera(
                     return@setAnalyzer
                 }
 
-                val frame = imageProxy.toDisplayBitmap(settings)
-                imageProxy.close()
-
-                if (frame == null) {
+                val mediaImage = imageProxy.image
+                if (mediaImage == null) {
+                    imageProxy.close()
                     detectBusy.set(false)
                     return@setAnalyzer
                 }
 
-                val input = InputImage.fromBitmap(frame, 0)
-                poseDetector.process(input)
-                    .addOnSuccessListener(cameraExecutor) { pose ->
-                        val points = poseToNormalizedPoints(
-                            pose = pose,
-                            width = frame.width,
-                            height = frame.height,
-                        )
-                        val renderedFrame = frame.copy(Bitmap.Config.ARGB_8888, true)
-                        drawStyledPose(renderedFrame, pose)
-                        mainExecutor.execute {
-                            posePointsState.value = points
-                            cameraFrameState.value = renderedFrame
+                val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+                val imageWidth = if (rotationDegrees % 180 == 0) imageProxy.width else imageProxy.height
+                val imageHeight = if (rotationDegrees % 180 == 0) imageProxy.height else imageProxy.width
+
+                try {
+                    val input = InputImage.fromMediaImage(mediaImage, rotationDegrees)
+                    poseDetector.process(input)
+                        .addOnSuccessListener { pose ->
+                            val points = poseToNormalizedPoints(
+                                pose = pose,
+                                width = imageWidth,
+                                height = imageHeight,
+                            )
+                            posePointsState.value = transformPosePointsForPreview(points, settings)
                         }
-                    }
-                    .addOnFailureListener(cameraExecutor) {
-                        mainExecutor.execute {
+                        .addOnFailureListener { error ->
+                            Log.w(CAMERA_LOG_TAG, "Pose detection failed", error)
                             posePointsState.value = emptyMap()
-                            cameraFrameState.value = frame
                         }
-                    }
-                    .addOnCompleteListener(cameraExecutor) {
-                        detectBusy.set(false)
-                    }
+                        .addOnCompleteListener {
+                            imageProxy.close()
+                            detectBusy.set(false)
+                        }
+                } catch (error: Exception) {
+                    Log.e(CAMERA_LOG_TAG, "Unable to process camera frame", error)
+                    imageProxy.close()
+                    detectBusy.set(false)
+                    mainExecutor.execute { posePointsState.value = emptyMap() }
+                }
             }
 
             val cameraSelector = if (settings.useFrontCamera) {
@@ -1329,162 +1273,21 @@ private fun startCamera(
                 CameraSelector.DEFAULT_BACK_CAMERA
             }
 
-            cameraProvider.unbindAll()
-            cameraProvider.bindToLifecycle(
-                lifecycleOwner,
-                cameraSelector,
-                preview,
-                analysis,
-            )
+            try {
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(
+                    lifecycleOwner,
+                    cameraSelector,
+                    preview,
+                    analysis,
+                )
+            } catch (error: Exception) {
+                Log.e(CAMERA_LOG_TAG, "Unable to bind camera", error)
+                analysis.clearAnalyzer()
+            }
         },
         ContextCompat.getMainExecutor(context),
     )
-}
-
-private fun ImageProxy.toDisplayBitmap(settings: CameraSettings): Bitmap? {
-    val source = image ?: return null
-    val nv21 = source.toNv21()
-    val out = ByteArrayOutputStream()
-    YuvImage(nv21, ImageFormat.NV21, source.width, source.height, null).compressToJpeg(
-        Rect(0, 0, source.width, source.height),
-        82,
-        out,
-    )
-    val decoded = BitmapFactory.decodeByteArray(out.toByteArray(), 0, out.size()) ?: return null
-    val sensorAligned = decoded.transform(
-        rotationDegrees = imageInfo.rotationDegrees,
-        mirror = false,
-    )
-    return sensorAligned.transform(
-        rotationDegrees = settings.rotationDegrees,
-        mirror = settings.mirrorPreview,
-    )
-}
-
-private fun Image.toNv21(): ByteArray {
-    val yPlane = planes[0]
-    val uPlane = planes[1]
-    val vPlane = planes[2]
-    val yBuffer = yPlane.buffer
-    val uBuffer = uPlane.buffer
-    val vBuffer = vPlane.buffer
-    val ySize = width * height
-    val output = ByteArray(ySize + ySize / 2)
-
-    var outputOffset = 0
-    for (row in 0 until height) {
-        val rowOffset = row * yPlane.rowStride
-        for (col in 0 until width) {
-            output[outputOffset++] = yBuffer.get(rowOffset + col * yPlane.pixelStride)
-        }
-    }
-
-    val chromaHeight = height / 2
-    val chromaWidth = width / 2
-    for (row in 0 until chromaHeight) {
-        val uRowOffset = row * uPlane.rowStride
-        val vRowOffset = row * vPlane.rowStride
-        for (col in 0 until chromaWidth) {
-            val uIndex = uRowOffset + col * uPlane.pixelStride
-            val vIndex = vRowOffset + col * vPlane.pixelStride
-            output[outputOffset++] = vBuffer.get(vIndex)
-            output[outputOffset++] = uBuffer.get(uIndex)
-        }
-    }
-
-    return output
-}
-
-private fun Bitmap.transform(rotationDegrees: Int, mirror: Boolean): Bitmap {
-    val normalizedRotation = ((rotationDegrees % 360) + 360) % 360
-    if (normalizedRotation == 0 && !mirror) return this
-    val matrix = Matrix()
-    matrix.postRotate(normalizedRotation.toFloat())
-    if (mirror) {
-        matrix.postScale(-1f, 1f)
-    }
-    return Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
-}
-
-private fun drawStyledPose(bitmap: Bitmap, pose: Pose) {
-    val canvas = AndroidCanvas(bitmap)
-    val scale = (minOf(bitmap.width, bitmap.height) / 720f).coerceIn(0.75f, 1.8f)
-    val outlinePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        style = AndroidPaint.Style.STROKE
-        strokeCap = AndroidPaint.Cap.ROUND
-        strokeJoin = AndroidPaint.Join.ROUND
-        strokeWidth = 9f * scale
-        color = AndroidColor.argb(170, 4, 8, 18)
-    }
-    val linePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        style = AndroidPaint.Style.STROKE
-        strokeCap = AndroidPaint.Cap.ROUND
-        strokeJoin = AndroidPaint.Join.ROUND
-        strokeWidth = 5f * scale
-    }
-    val jointOutlinePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        style = AndroidPaint.Style.FILL
-        color = AndroidColor.argb(190, 4, 8, 18)
-    }
-    val jointPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        style = AndroidPaint.Style.FILL
-    }
-
-    fun point(type: Int): PoseLandmark? {
-        return pose.getPoseLandmark(type)?.takeIf { it.inFrameLikelihood >= MIN_DRAW_LIKELIHOOD }
-    }
-
-    for ((a, b) in DISPLAY_POSE_CONNECTIONS) {
-        val pa = point(a) ?: continue
-        val pb = point(b) ?: continue
-        val start = pa.position
-        val end = pb.position
-        canvas.drawLine(start.x, start.y, end.x, end.y, outlinePaint)
-        linePaint.color = poseLineColor(a, b)
-        canvas.drawLine(start.x, start.y, end.x, end.y, linePaint)
-    }
-
-    for (type in DISPLAY_POSE_JOINTS) {
-        val landmark = point(type) ?: continue
-        val p = landmark.position
-        canvas.drawCircle(p.x, p.y, 7.5f * scale, jointOutlinePaint)
-        jointPaint.color = poseJointColor(type)
-        canvas.drawCircle(p.x, p.y, 4.8f * scale, jointPaint)
-    }
-}
-
-private fun poseLineColor(a: Int, b: Int): Int {
-    return when {
-        a.isLeftPoseType() || b.isLeftPoseType() -> AndroidColor.rgb(64, 224, 255)
-        a.isRightPoseType() || b.isRightPoseType() -> AndroidColor.rgb(255, 184, 77)
-        else -> AndroidColor.rgb(245, 248, 255)
-    }
-}
-
-private fun poseJointColor(type: Int): Int {
-    return when {
-        type.isLeftPoseType() -> AndroidColor.rgb(64, 224, 255)
-        type.isRightPoseType() -> AndroidColor.rgb(255, 184, 77)
-        else -> AndroidColor.rgb(245, 248, 255)
-    }
-}
-
-private fun Int.isLeftPoseType(): Boolean {
-    return this == PoseLandmark.LEFT_SHOULDER ||
-        this == PoseLandmark.LEFT_ELBOW ||
-        this == PoseLandmark.LEFT_WRIST ||
-        this == PoseLandmark.LEFT_HIP ||
-        this == PoseLandmark.LEFT_KNEE ||
-        this == PoseLandmark.LEFT_ANKLE
-}
-
-private fun Int.isRightPoseType(): Boolean {
-    return this == PoseLandmark.RIGHT_SHOULDER ||
-        this == PoseLandmark.RIGHT_ELBOW ||
-        this == PoseLandmark.RIGHT_WRIST ||
-        this == PoseLandmark.RIGHT_HIP ||
-        this == PoseLandmark.RIGHT_KNEE ||
-        this == PoseLandmark.RIGHT_ANKLE
 }
 
 private fun poseToNormalizedPoints(
@@ -1505,6 +1308,26 @@ private fun poseToNormalizedPoints(
         )
     }
     return result
+}
+
+private fun transformPosePointsForPreview(
+    points: Map<Int, NormalizedPosePoint>,
+    settings: CameraSettings,
+): Map<Int, NormalizedPosePoint> {
+    val shouldMirror = settings.useFrontCamera.xor(settings.mirrorPreview)
+    val rotation = ((settings.rotationDegrees % 360) + 360) % 360
+    if (!shouldMirror && rotation == 0) return points
+
+    return points.mapValues { (_, point) ->
+        val mirroredX = if (shouldMirror) 1f - point.x else point.x
+        val transformed = when (rotation) {
+            90 -> Offset(1f - point.y, mirroredX)
+            180 -> Offset(1f - mirroredX, 1f - point.y)
+            270 -> Offset(point.y, 1f - mirroredX)
+            else -> Offset(mirroredX, point.y)
+        }
+        point.copy(x = transformed.x, y = transformed.y)
+    }
 }
 
 private fun calculateJumpingJackMetrics(

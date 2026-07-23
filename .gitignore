@@ -1,5 +1,8 @@
 *.iml
 .gradle
+/.gradle-home/
+/.kotlin/
+/android-sdk/
 /local.properties
 /.idea/caches
 /.idea/libraries
