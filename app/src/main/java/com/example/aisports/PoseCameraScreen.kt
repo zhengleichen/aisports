@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -70,12 +71,14 @@ import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.PoseDetector
 import com.google.mlkit.vision.pose.PoseLandmark
-import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
+import com.google.mlkit.vision.pose.accurate.AccuratePoseDetectorOptions
 import kotlinx.coroutines.delay
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 data class NormalizedPosePoint(
@@ -85,7 +88,7 @@ data class NormalizedPosePoint(
 )
 
 data class CameraSettings(
-    val useFrontCamera: Boolean = false,
+    val useFrontCamera: Boolean = true,
     val rotationDegrees: Int = 0,
     val mirrorPreview: Boolean = false,
 )
@@ -95,6 +98,23 @@ data class JumpingJackMetrics(
     val poseVisible: Boolean = false,
     val armsRaised: Boolean = false,
     val legsApart: Boolean = false,
+)
+
+data class SquatMetrics(
+    val readyInZone: Boolean = false,
+    val poseVisible: Boolean = false,
+    val kneeAngle: Float = 180f,
+    val isSquatting: Boolean = false,
+    val isStanding: Boolean = false,
+)
+
+data class JumpRopeMetrics(
+    val readyInZone: Boolean = false,
+    val poseVisible: Boolean = false,
+    val leftFootY: Float = 0f,
+    val rightFootY: Float = 0f,
+    val bodyHeight: Float = 0f,
+    val feetAligned: Boolean = false,
 )
 
 // 节奏跳跃的步伐模式，对应掉落方块要求的落脚方式。
@@ -110,8 +130,6 @@ private data class RhythmJumpMetrics(
     val readyInZone: Boolean = false,
     val poseVisible: Boolean = false,
     val averageFootY: Float = 0f,
-    val leftFootX: Float = 0f,
-    val rightFootX: Float = 0f,
     val currentPattern: RhythmStepPattern? = null,
 )
 
@@ -125,17 +143,28 @@ private data class RhythmNote(
 private const val RHYTHM_LANE_LEFT_X = 0.28f
 private const val RHYTHM_LANE_CENTER_X = 0.50f
 private const val RHYTHM_LANE_RIGHT_X = 0.72f
-private const val RHYTHM_BLOCK_HALF_WIDTH = 0.065f
 
 enum class ScreenRoute {
     HOME,
     JUMPING_JACK,
+    SQUAT,
+    JUMP_ROPE,
     RHYTHM_JUMP,
 }
 
 private enum class JumpingJackPhase {
     CLOSED,
     OPEN,
+}
+
+private enum class SquatPhase {
+    STANDING,
+    SQUATTING,
+}
+
+private enum class JumpRopePhase {
+    GROUNDED,
+    AIRBORNE,
 }
 
 private enum class TrainingStage {
@@ -252,6 +281,143 @@ private class JumpingJackCounter {
     }
 }
 
+internal class SquatCounter(
+    private val stableFramesRequired: Int = 4,
+) {
+    private var currentPhase = SquatPhase.STANDING
+    private var squatStableFrames = 0
+    private var standingStableFrames = 0
+
+    fun update(metrics: SquatMetrics): Int {
+        if (!metrics.poseVisible) {
+            squatStableFrames = 0
+            standingStableFrames = 0
+            return 0
+        }
+
+        return when (currentPhase) {
+            SquatPhase.STANDING -> {
+                standingStableFrames = 0
+                if (metrics.isSquatting) {
+                    squatStableFrames += 1
+                    if (squatStableFrames >= stableFramesRequired) {
+                        currentPhase = SquatPhase.SQUATTING
+                        squatStableFrames = 0
+                    }
+                } else {
+                    squatStableFrames = 0
+                }
+                0
+            }
+
+            SquatPhase.SQUATTING -> {
+                squatStableFrames = 0
+                if (metrics.isStanding) {
+                    standingStableFrames += 1
+                    if (standingStableFrames >= stableFramesRequired) {
+                        currentPhase = SquatPhase.STANDING
+                        standingStableFrames = 0
+                        1
+                    } else {
+                        0
+                    }
+                } else {
+                    standingStableFrames = 0
+                    0
+                }
+            }
+        }
+    }
+}
+
+internal class JumpRopeCounter(
+    private val stableFramesRequired: Int = 2,
+    private val minLiftRatio: Float = 0.025f,
+    private val landingRatio: Float = 0.012f,
+) {
+    private var currentPhase = JumpRopePhase.GROUNDED
+    private var leftGroundY: Float? = null
+    private var rightGroundY: Float? = null
+    private var airborneStableFrames = 0
+    private var groundedStableFrames = 0
+
+    fun update(metrics: JumpRopeMetrics): Int {
+        if (!metrics.poseVisible || metrics.bodyHeight <= 0f) {
+            reset()
+            return 0
+        }
+
+        val currentLeftGround = leftGroundY
+        val currentRightGround = rightGroundY
+        if (currentLeftGround == null || currentRightGround == null) {
+            leftGroundY = metrics.leftFootY
+            rightGroundY = metrics.rightFootY
+            return 0
+        }
+
+        val liftThreshold = maxOf(metrics.bodyHeight * minLiftRatio, 0.008f)
+        val landingThreshold = maxOf(metrics.bodyHeight * landingRatio, 0.004f)
+        val leftLift = currentLeftGround - metrics.leftFootY
+        val rightLift = currentRightGround - metrics.rightFootY
+        val bothFeetAirborne = metrics.feetAligned &&
+            leftLift >= liftThreshold &&
+            rightLift >= liftThreshold
+        val bothFeetGrounded = metrics.leftFootY >= currentLeftGround - landingThreshold &&
+            metrics.rightFootY >= currentRightGround - landingThreshold
+
+        return when (currentPhase) {
+            JumpRopePhase.GROUNDED -> {
+                groundedStableFrames = 0
+                if (bothFeetAirborne) {
+                    airborneStableFrames += 1
+                    if (airborneStableFrames >= stableFramesRequired) {
+                        currentPhase = JumpRopePhase.AIRBORNE
+                        airborneStableFrames = 0
+                    }
+                } else {
+                    airborneStableFrames = 0
+                    if (leftLift < liftThreshold && rightLift < liftThreshold) {
+                        leftGroundY = smoothGroundLevel(currentLeftGround, metrics.leftFootY)
+                        rightGroundY = smoothGroundLevel(currentRightGround, metrics.rightFootY)
+                    }
+                }
+                0
+            }
+
+            JumpRopePhase.AIRBORNE -> {
+                airborneStableFrames = 0
+                if (bothFeetGrounded) {
+                    groundedStableFrames += 1
+                    if (groundedStableFrames >= stableFramesRequired) {
+                        currentPhase = JumpRopePhase.GROUNDED
+                        groundedStableFrames = 0
+                        leftGroundY = metrics.leftFootY
+                        rightGroundY = metrics.rightFootY
+                        1
+                    } else {
+                        0
+                    }
+                } else {
+                    groundedStableFrames = 0
+                    0
+                }
+            }
+        }
+    }
+
+    private fun smoothGroundLevel(previous: Float, current: Float): Float {
+        return previous * 0.85f + current * 0.15f
+    }
+
+    private fun reset() {
+        currentPhase = JumpRopePhase.GROUNDED
+        leftGroundY = null
+        rightGroundY = null
+        airborneStableFrames = 0
+        groundedStableFrames = 0
+    }
+}
+
 @Composable
 fun PoseApp(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -286,10 +452,22 @@ fun PoseApp(modifier: Modifier = Modifier) {
         ScreenRoute.HOME -> HomeScreen(
             modifier = modifier,
             onJumpingJackClick = { currentRoute = ScreenRoute.JUMPING_JACK },
+            onSquatClick = { currentRoute = ScreenRoute.SQUAT },
+            onJumpRopeClick = { currentRoute = ScreenRoute.JUMP_ROPE },
             onRhythmJumpClick = { currentRoute = ScreenRoute.RHYTHM_JUMP },
         )
 
         ScreenRoute.JUMPING_JACK -> JumpingJackScreen(
+            modifier = modifier,
+            onBackClick = { currentRoute = ScreenRoute.HOME },
+        )
+
+        ScreenRoute.SQUAT -> SquatScreen(
+            modifier = modifier,
+            onBackClick = { currentRoute = ScreenRoute.HOME },
+        )
+
+        ScreenRoute.JUMP_ROPE -> JumpRopeScreen(
             modifier = modifier,
             onBackClick = { currentRoute = ScreenRoute.HOME },
         )
@@ -339,6 +517,8 @@ private fun PermissionScreen(
 private fun HomeScreen(
     modifier: Modifier = Modifier,
     onJumpingJackClick: () -> Unit,
+    onSquatClick: () -> Unit,
+    onJumpRopeClick: () -> Unit,
     onRhythmJumpClick: () -> Unit,
 ) {
     Scaffold(
@@ -368,6 +548,18 @@ private fun HomeScreen(
                 title = "开合跳",
                 desc = "进入训练页后先站进指定区域，倒计时 3 秒开始计数",
                 onClick = onJumpingJackClick,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            EntryRow(
+                title = "深蹲",
+                desc = "正对镜头完成下蹲和站起，系统自动识别并计数",
+                onClick = onSquatClick,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            EntryRow(
+                title = "跳绳",
+                desc = "正对镜头连续双脚起跳，每次稳定落地后自动计数",
+                onClick = onJumpRopeClick,
             )
             Spacer(modifier = Modifier.height(14.dp))
             EntryRow(
@@ -429,8 +621,8 @@ private fun JumpingJackScreen(
 
     val poseDetector = remember {
         PoseDetection.getClient(
-            PoseDetectorOptions.Builder()
-                .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
+            AccuratePoseDetectorOptions.Builder()
+                .setDetectorMode(AccuratePoseDetectorOptions.STREAM_MODE)
                 .build(),
         )
     }
@@ -466,7 +658,7 @@ private fun JumpingJackScreen(
         )
     }
 
-    LaunchedEffect(metrics.readyInZone, trainingStage) {
+    LaunchedEffect(metrics.readyInZone) {
         if (trainingStage == TrainingStage.COUNTING) {
             return@LaunchedEffect
         }
@@ -560,6 +752,306 @@ private fun JumpingJackScreen(
 }
 
 @Composable
+private fun SquatScreen(
+    modifier: Modifier = Modifier,
+    onBackClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val previewView = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    DisposableEffect(Unit) {
+        onDispose { cameraExecutor.shutdown() }
+    }
+
+    val poseDetector = remember {
+        PoseDetection.getClient(
+            AccuratePoseDetectorOptions.Builder()
+                .setDetectorMode(AccuratePoseDetectorOptions.STREAM_MODE)
+                .build(),
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose { poseDetector.close() }
+    }
+
+    val posePointsState = remember { mutableStateOf<Map<Int, NormalizedPosePoint>>(emptyMap()) }
+    var previewSize by remember { mutableStateOf(IntSize.Zero) }
+    var cameraSettings by remember { mutableStateOf(CameraSettings()) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    var countdown by rememberSaveable { mutableIntStateOf(3) }
+    var trainingStage by remember { mutableStateOf(TrainingStage.WAITING) }
+    var squatCount by rememberSaveable { mutableIntStateOf(0) }
+
+    val counter = remember { SquatCounter() }
+    val metrics = remember(posePointsState.value, previewSize) {
+        calculateSquatMetrics(
+            points = posePointsState.value,
+            previewSize = previewSize,
+        )
+    }
+
+    LaunchedEffect(previewView, cameraSettings) {
+        startCamera(
+            context = context,
+            lifecycleOwner = lifecycleOwner,
+            previewView = previewView,
+            cameraExecutor = cameraExecutor,
+            poseDetector = poseDetector,
+            posePointsState = posePointsState,
+            settings = cameraSettings,
+        )
+    }
+
+    LaunchedEffect(metrics.readyInZone) {
+        if (trainingStage == TrainingStage.COUNTING) {
+            return@LaunchedEffect
+        }
+
+        if (metrics.readyInZone && trainingStage == TrainingStage.WAITING) {
+            trainingStage = TrainingStage.COUNTING_DOWN
+            countdown = 3
+            repeat(3) { index ->
+                countdown = 3 - index
+                delay(1000)
+                if (!calculateSquatMetrics(posePointsState.value, previewSize).readyInZone) {
+                    trainingStage = TrainingStage.WAITING
+                    countdown = 3
+                    return@LaunchedEffect
+                }
+            }
+            trainingStage = TrainingStage.COUNTING
+        } else if (!metrics.readyInZone && trainingStage != TrainingStage.COUNTING) {
+            trainingStage = TrainingStage.WAITING
+            countdown = 3
+        }
+    }
+
+    LaunchedEffect(metrics, trainingStage) {
+        if (trainingStage != TrainingStage.COUNTING) {
+            return@LaunchedEffect
+        }
+        squatCount += counter.update(metrics)
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = Color.Black,
+        topBar = {
+            TrainingTopBar(
+                title = "深蹲",
+                onBackClick = onBackClick,
+                onSettingsClick = { showSettingsDialog = true },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .onSizeChanged { previewSize = it }
+                .background(Color.Black),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationZ = cameraSettings.rotationDegrees.toFloat()
+                            scaleX = if (cameraSettings.mirrorPreview) -1f else 1f
+                        },
+                    factory = { previewView },
+                )
+                PoseOverlay(points = posePointsState.value)
+            }
+
+            SquatInfoPanel(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(16.dp),
+                count = squatCount,
+                metrics = metrics,
+                trainingStage = trainingStage,
+            )
+
+            if (trainingStage != TrainingStage.COUNTING) {
+                GuidanceOverlay(
+                    modifier = Modifier.fillMaxSize(),
+                    isInZone = metrics.readyInZone,
+                    countdown = if (trainingStage == TrainingStage.COUNTING_DOWN) countdown else null,
+                )
+            }
+        }
+    }
+
+    if (showSettingsDialog) {
+        CameraSettingsDialog(
+            currentSettings = cameraSettings,
+            onDismiss = { showSettingsDialog = false },
+            onConfirm = { newSettings ->
+                cameraSettings = newSettings
+                showSettingsDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun JumpRopeScreen(
+    modifier: Modifier = Modifier,
+    onBackClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val previewView = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    DisposableEffect(Unit) {
+        onDispose { cameraExecutor.shutdown() }
+    }
+
+    val poseDetector = remember {
+        PoseDetection.getClient(
+            AccuratePoseDetectorOptions.Builder()
+                .setDetectorMode(AccuratePoseDetectorOptions.STREAM_MODE)
+                .build(),
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose { poseDetector.close() }
+    }
+
+    val posePointsState = remember { mutableStateOf<Map<Int, NormalizedPosePoint>>(emptyMap()) }
+    var previewSize by remember { mutableStateOf(IntSize.Zero) }
+    var cameraSettings by remember { mutableStateOf(CameraSettings()) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    var countdown by rememberSaveable { mutableIntStateOf(3) }
+    var trainingStage by remember { mutableStateOf(TrainingStage.WAITING) }
+    var jumpRopeCount by rememberSaveable { mutableIntStateOf(0) }
+
+    val counter = remember { JumpRopeCounter() }
+    val metrics = remember(posePointsState.value, previewSize) {
+        calculateJumpRopeMetrics(
+            points = posePointsState.value,
+            previewSize = previewSize,
+        )
+    }
+
+    LaunchedEffect(previewView, cameraSettings) {
+        startCamera(
+            context = context,
+            lifecycleOwner = lifecycleOwner,
+            previewView = previewView,
+            cameraExecutor = cameraExecutor,
+            poseDetector = poseDetector,
+            posePointsState = posePointsState,
+            settings = cameraSettings,
+        )
+    }
+
+    LaunchedEffect(metrics.readyInZone) {
+        if (trainingStage == TrainingStage.COUNTING) {
+            return@LaunchedEffect
+        }
+
+        if (metrics.readyInZone && trainingStage == TrainingStage.WAITING) {
+            trainingStage = TrainingStage.COUNTING_DOWN
+            countdown = 3
+            repeat(3) { index ->
+                countdown = 3 - index
+                delay(1000)
+                if (!calculateJumpRopeMetrics(posePointsState.value, previewSize).readyInZone) {
+                    trainingStage = TrainingStage.WAITING
+                    countdown = 3
+                    return@LaunchedEffect
+                }
+            }
+            trainingStage = TrainingStage.COUNTING
+        } else if (!metrics.readyInZone && trainingStage != TrainingStage.COUNTING) {
+            trainingStage = TrainingStage.WAITING
+            countdown = 3
+        }
+    }
+
+    LaunchedEffect(metrics, trainingStage) {
+        if (trainingStage != TrainingStage.COUNTING) {
+            return@LaunchedEffect
+        }
+        jumpRopeCount += counter.update(metrics)
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = Color.Black,
+        topBar = {
+            TrainingTopBar(
+                title = "跳绳",
+                onBackClick = onBackClick,
+                onSettingsClick = { showSettingsDialog = true },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .onSizeChanged { previewSize = it }
+                .background(Color.Black),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationZ = cameraSettings.rotationDegrees.toFloat()
+                            scaleX = if (cameraSettings.mirrorPreview) -1f else 1f
+                        },
+                    factory = { previewView },
+                )
+                PoseOverlay(points = posePointsState.value)
+            }
+
+            JumpRopeInfoPanel(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(16.dp),
+                count = jumpRopeCount,
+                metrics = metrics,
+                trainingStage = trainingStage,
+            )
+
+            if (trainingStage != TrainingStage.COUNTING) {
+                GuidanceOverlay(
+                    modifier = Modifier.fillMaxSize(),
+                    isInZone = metrics.readyInZone,
+                    countdown = if (trainingStage == TrainingStage.COUNTING_DOWN) countdown else null,
+                )
+            }
+        }
+    }
+
+    if (showSettingsDialog) {
+        CameraSettingsDialog(
+            currentSettings = cameraSettings,
+            onDismiss = { showSettingsDialog = false },
+            onConfirm = { newSettings ->
+                cameraSettings = newSettings
+                showSettingsDialog = false
+            },
+        )
+    }
+}
+
+@Composable
 private fun RhythmJumpScreen(
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit,
@@ -579,8 +1071,8 @@ private fun RhythmJumpScreen(
 
     val poseDetector = remember {
         PoseDetection.getClient(
-            PoseDetectorOptions.Builder()
-                .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
+            AccuratePoseDetectorOptions.Builder()
+                .setDetectorMode(AccuratePoseDetectorOptions.STREAM_MODE)
                 .build(),
         )
     }
@@ -598,6 +1090,7 @@ private fun RhythmJumpScreen(
     var combo by rememberSaveable { mutableIntStateOf(0) }
     var timeLeftSec by rememberSaveable { mutableIntStateOf(60) }
     var showResultDialog by remember { mutableStateOf(false) }
+    var restartToken by remember { mutableIntStateOf(0) }
     val notes = remember { mutableStateListOf<RhythmNote>() }
 
     // 双脚平均高度基线，用于稳定识别跳起动作。
@@ -646,8 +1139,8 @@ private fun RhythmJumpScreen(
         }
         val lift = (currentBaseline - currentY).coerceAtLeast(0f)
         jumpLift = lift
-        val jumpThreshold = 0.038f
-        val landThreshold = 0.018f
+        val jumpThreshold = 0.020f
+        val landThreshold = 0.010f
         if (!jumpActive) {
             baselineFootY = currentBaseline + (currentY - currentBaseline) * 0.08f
             if (lift > jumpThreshold && trainingStage == TrainingStage.COUNTING) {
@@ -658,7 +1151,7 @@ private fun RhythmJumpScreen(
         }
     }
 
-    LaunchedEffect(metrics.readyInZone, trainingStage) {
+    LaunchedEffect(metrics.readyInZone, restartToken) {
         if (trainingStage == TrainingStage.COUNTING) {
             return@LaunchedEffect
         }
@@ -698,7 +1191,7 @@ private fun RhythmJumpScreen(
         val hitLineY = 0.78f
         val hitWindow = 0.08f
         val missLineY = 0.88f
-        val jumpHitThreshold = 0.035f
+        val jumpHitThreshold = 0.018f
         val fallSpeed = 0.34f
         val startMs = System.currentTimeMillis()
         var lastFrameMs = startMs
@@ -735,12 +1228,9 @@ private fun RhythmJumpScreen(
                 val nextY = note.y + fallSpeed * dt
                 val currentNote = note.copy(y = nextY)
                 val canHit = nextY in (hitLineY - hitWindow)..(hitLineY + hitWindow)
-                val isMatched = matchesRhythmTarget(
-                    pattern = currentNote.pattern,
-                    leftFootX = currentMetrics.leftFootX,
-                    rightFootX = currentMetrics.rightFootX,
-                    halfWidth = RHYTHM_BLOCK_HALF_WIDTH,
-                ) && latestJumpLift.value >= jumpHitThreshold
+                val isMatched = currentMetrics.poseVisible &&
+                    currentMetrics.currentPattern == currentNote.pattern &&
+                    latestJumpLift.value >= jumpHitThreshold
                 if (canHit && isMatched) {
                     val chainBonus = (combo / 3) * 15
                     score += 100 + chainBonus
@@ -795,7 +1285,7 @@ private fun RhythmJumpScreen(
                 modifier = Modifier.fillMaxSize(),
                 notes = notes,
                 currentPattern = metrics.currentPattern,
-                jumpActive = jumpLift >= 0.035f,
+                jumpActive = jumpLift >= 0.018f,
             )
 
             RhythmJumpInfoPanel(
@@ -837,7 +1327,12 @@ private fun RhythmJumpScreen(
             title = { Text(text = "本轮完成") },
             text = { Text(text = "最终得分：$score\n最高连击体验：$combo") },
             confirmButton = {
-                TextButton(onClick = { showResultDialog = false }) {
+                TextButton(
+                    onClick = {
+                        showResultDialog = false
+                        restartToken += 1
+                    },
+                ) {
                     Text(text = "继续")
                 }
             },
@@ -887,10 +1382,13 @@ private fun RhythmJumpInfoPanel(
                 color = Color(0xFFE2E8F0),
             )
             Spacer(modifier = Modifier.height(4.dp))
-            val statusText = when (trainingStage) {
-                TrainingStage.WAITING -> "状态：等待进入指定区域"
-                TrainingStage.COUNTING_DOWN -> "状态：准备开始"
-                TrainingStage.COUNTING -> "状态：节奏进行中"
+            val statusText = when {
+                !metrics.poseVisible -> "状态：未检测到完整人体"
+                trainingStage == TrainingStage.WAITING && !metrics.readyInZone ->
+                    "状态：请完整站入框内"
+                trainingStage == TrainingStage.WAITING -> "状态：等待开始"
+                trainingStage == TrainingStage.COUNTING_DOWN -> "状态：准备开始"
+                else -> "状态：节奏进行中"
             }
             Text(
                 text = statusText,
@@ -946,6 +1444,7 @@ private fun TrainingTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color(0xFF0F172A))
+            .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -970,6 +1469,102 @@ private fun TrainingTopBar(
 }
 
 @Composable
+private fun JumpRopeInfoPanel(
+    modifier: Modifier = Modifier,
+    count: Int,
+    metrics: JumpRopeMetrics,
+    trainingStage: TrainingStage,
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color(0xCC0F172A)),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = "跳绳计数：$count",
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (metrics.poseVisible) {
+                    "双脚状态：${if (metrics.feetAligned) "同步" else "不同步"}"
+                } else {
+                    "双脚状态：--"
+                },
+                color = Color(0xFFCBD5E1),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            val statusText = when {
+                !metrics.poseVisible -> "请保证肩、髋、膝和双脚都在画面中"
+                trainingStage == TrainingStage.WAITING && !metrics.readyInZone ->
+                    "请正对镜头并自然站入提示区域"
+                trainingStage == TrainingStage.COUNTING_DOWN -> "请双脚落地站稳，准备开始"
+                trainingStage == TrainingStage.COUNTING && !metrics.feetAligned ->
+                    "请保持双脚同步起跳"
+                trainingStage == TrainingStage.COUNTING -> "开始跳绳，稳定落地后自动计数"
+                else -> "准备开始"
+            }
+            Text(
+                text = statusText,
+                color = if (metrics.poseVisible) Color(0xFF86EFAC) else Color(0xFFFCA5A5),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SquatInfoPanel(
+    modifier: Modifier = Modifier,
+    count: Int,
+    metrics: SquatMetrics,
+    trainingStage: TrainingStage,
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color(0xCC0F172A)),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = "深蹲计数：$count",
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (metrics.poseVisible) {
+                    "膝关节角度：${metrics.kneeAngle.toInt()}°"
+                } else {
+                    "膝关节角度：--"
+                },
+                color = Color(0xFFCBD5E1),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            val statusText = when {
+                !metrics.poseVisible -> "请保证肩、髋、膝和脚踝都在画面中"
+                trainingStage == TrainingStage.WAITING && !metrics.readyInZone ->
+                    "请正对镜头并站进提示区域"
+                trainingStage == TrainingStage.COUNTING_DOWN -> "请保持站立，准备开始"
+                trainingStage == TrainingStage.COUNTING && metrics.isSquatting ->
+                    "下蹲到位，请站起来"
+                trainingStage == TrainingStage.COUNTING && metrics.isStanding ->
+                    "请开始下蹲"
+                trainingStage == TrainingStage.COUNTING -> "继续完成动作"
+                else -> "准备开始"
+            }
+            Text(
+                text = statusText,
+                color = if (metrics.poseVisible) Color(0xFF86EFAC) else Color(0xFFFCA5A5),
+            )
+        }
+    }
+}
+
+@Composable
 private fun TrainingInfoPanel(
     modifier: Modifier = Modifier,
     count: Int,
@@ -990,10 +1585,13 @@ private fun TrainingInfoPanel(
                 fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.height(6.dp))
-            val statusText = when (trainingStage) {
-                TrainingStage.WAITING -> "状态：等待进入指定区域"
-                TrainingStage.COUNTING_DOWN -> "状态：倒计时中"
-                TrainingStage.COUNTING -> "状态：已开始计数"
+            val statusText = when {
+                !metrics.poseVisible -> "状态：未检测到完整人体"
+                trainingStage == TrainingStage.WAITING && !metrics.readyInZone ->
+                    "状态：请完整站入框内"
+                trainingStage == TrainingStage.WAITING -> "状态：等待开始"
+                trainingStage == TrainingStage.COUNTING_DOWN -> "状态：倒计时中"
+                else -> "状态：已开始计数"
             }
             Text(
                 text = statusText,
@@ -1002,6 +1600,17 @@ private fun TrainingInfoPanel(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "人体可见：${if (metrics.poseVisible) "是" else "否"}",
+                color = Color(0xFFE2E8F0),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            val actionText = when {
+                !metrics.poseVisible -> "未识别"
+                metrics.armsRaised && metrics.legsApart -> "张开"
+                !metrics.armsRaised && !metrics.legsApart -> "并拢"
+                else -> "动作过渡中"
+            }
+            Text(
+                text = "动作状态：$actionText",
                 color = Color(0xFFE2E8F0),
             )
         }
@@ -1016,8 +1625,8 @@ private fun GuidanceOverlay(
 ) {
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val rectWidth = size.width * 0.58f
-            val rectHeight = size.height * 0.62f
+            val rectWidth = size.width * 0.72f
+            val rectHeight = size.height * 0.78f
             val left = (size.width - rectWidth) / 2f
             val top = (size.height - rectHeight) / 2f
 
@@ -1357,7 +1966,7 @@ private fun calculateJumpingJackMetrics(
         rightAnkle,
         leftHip,
         rightHip,
-    ).all { it.score > 0.35f }
+    ).all { it.score > 0.25f }
 
     if (!poseVisible) {
         return JumpingJackMetrics(poseVisible = false)
@@ -1372,20 +1981,23 @@ private fun calculateJumpingJackMetrics(
     val bodyHeight = bottomY - topY
 
     val zoneCenterX = 0.5f
-    val zoneTop = 0.19f
-    val zoneBottom = 0.81f
-    val zoneWidth = 0.58f
-    val readyInZone = bodyHeight in 0.45f..0.88f &&
-        abs(centerX - zoneCenterX) < zoneWidth / 4f &&
+    val zoneTop = 0.08f
+    val zoneBottom = 0.94f
+    val zoneWidth = 0.72f
+    val readyInZone = bodyHeight in 0.35f..0.86f &&
+        abs(centerX - zoneCenterX) < zoneWidth * 0.38f &&
         topY > zoneTop &&
-        bottomY < zoneBottom
+        bottomY < zoneBottom &&
+        previewSize.width > 0 &&
+        previewSize.height > 0
 
     val shoulderWidth = abs(leftShoulder.x - rightShoulder.x).coerceAtLeast(0.08f)
     val ankleDistance = abs(leftAnkle.x - rightAnkle.x)
-    val wristsAboveShoulder = leftWrist.y < leftShoulder.y && rightWrist.y < rightShoulder.y
-    val wristsCloseToTop = leftWrist.y < topY + 0.12f && rightWrist.y < topY + 0.12f
-    val armsRaised = wristsAboveShoulder && wristsCloseToTop
-    val legsApart = ankleDistance > shoulderWidth * 1.35f
+    val raisedMargin = bodyHeight * 0.04f
+    val armsRaised = leftWrist.y < leftShoulder.y - raisedMargin &&
+        rightWrist.y < rightShoulder.y - raisedMargin
+    val legsApartThreshold = maxOf(shoulderWidth * 1.05f, bodyHeight * 0.20f)
+    val legsApart = ankleDistance > legsApartThreshold
 
     return JumpingJackMetrics(
         readyInZone = readyInZone,
@@ -1393,6 +2005,158 @@ private fun calculateJumpingJackMetrics(
         armsRaised = armsRaised,
         legsApart = legsApart,
     )
+}
+
+private fun calculateSquatMetrics(
+    points: Map<Int, NormalizedPosePoint>,
+    previewSize: IntSize,
+): SquatMetrics {
+    if (points.isEmpty()) {
+        return SquatMetrics()
+    }
+
+    val leftShoulder = points[PoseLandmark.LEFT_SHOULDER] ?: return SquatMetrics()
+    val rightShoulder = points[PoseLandmark.RIGHT_SHOULDER] ?: return SquatMetrics()
+    val leftHip = points[PoseLandmark.LEFT_HIP] ?: return SquatMetrics()
+    val rightHip = points[PoseLandmark.RIGHT_HIP] ?: return SquatMetrics()
+    val leftKnee = points[PoseLandmark.LEFT_KNEE] ?: return SquatMetrics()
+    val rightKnee = points[PoseLandmark.RIGHT_KNEE] ?: return SquatMetrics()
+    val leftAnkle = points[PoseLandmark.LEFT_ANKLE] ?: return SquatMetrics()
+    val rightAnkle = points[PoseLandmark.RIGHT_ANKLE] ?: return SquatMetrics()
+    val nose = points[PoseLandmark.NOSE]
+
+    val poseVisible = listOf(
+        leftShoulder,
+        rightShoulder,
+        leftHip,
+        rightHip,
+        leftKnee,
+        rightKnee,
+        leftAnkle,
+        rightAnkle,
+    ).all { it.score > 0.25f }
+
+    if (!poseVisible) {
+        return SquatMetrics(poseVisible = false)
+    }
+
+    val leftKneeAngle = calculateAngleDegrees(leftHip, leftKnee, leftAnkle)
+    val rightKneeAngle = calculateAngleDegrees(rightHip, rightKnee, rightAnkle)
+    val kneeAngle = (leftKneeAngle + rightKneeAngle) / 2f
+
+    val centerX = (
+        leftShoulder.x + rightShoulder.x +
+            leftHip.x + rightHip.x
+        ) / 4f
+    val topY = listOfNotNull(nose?.y, leftShoulder.y, rightShoulder.y).minOrNull()
+        ?: leftShoulder.y
+    val bottomY = maxOf(leftAnkle.y, rightAnkle.y)
+    val bodyHeight = bottomY - topY
+    val isStanding = kneeAngle >= 155f
+    val isSquatting = kneeAngle <= 110f
+
+    val readyInZone = bodyHeight in 0.35f..0.86f &&
+        abs(centerX - 0.5f) < 0.72f * 0.38f &&
+        topY > 0.08f &&
+        bottomY < 0.94f &&
+        isStanding &&
+        previewSize.width > 0 &&
+        previewSize.height > 0
+
+    return SquatMetrics(
+        readyInZone = readyInZone,
+        poseVisible = true,
+        kneeAngle = kneeAngle,
+        isSquatting = isSquatting,
+        isStanding = isStanding,
+    )
+}
+
+private fun calculateJumpRopeMetrics(
+    points: Map<Int, NormalizedPosePoint>,
+    previewSize: IntSize,
+): JumpRopeMetrics {
+    if (points.isEmpty()) {
+        return JumpRopeMetrics()
+    }
+
+    val leftShoulder = points[PoseLandmark.LEFT_SHOULDER] ?: return JumpRopeMetrics()
+    val rightShoulder = points[PoseLandmark.RIGHT_SHOULDER] ?: return JumpRopeMetrics()
+    val leftHip = points[PoseLandmark.LEFT_HIP] ?: return JumpRopeMetrics()
+    val rightHip = points[PoseLandmark.RIGHT_HIP] ?: return JumpRopeMetrics()
+    val leftKnee = points[PoseLandmark.LEFT_KNEE] ?: return JumpRopeMetrics()
+    val rightKnee = points[PoseLandmark.RIGHT_KNEE] ?: return JumpRopeMetrics()
+    val leftAnkle = points[PoseLandmark.LEFT_ANKLE] ?: return JumpRopeMetrics()
+    val rightAnkle = points[PoseLandmark.RIGHT_ANKLE] ?: return JumpRopeMetrics()
+    val nose = points[PoseLandmark.NOSE]
+
+    val poseVisible = listOf(
+        leftShoulder,
+        rightShoulder,
+        leftHip,
+        rightHip,
+        leftKnee,
+        rightKnee,
+        leftAnkle,
+        rightAnkle,
+    ).all { it.score > 0.25f }
+
+    if (!poseVisible) {
+        return JumpRopeMetrics(poseVisible = false)
+    }
+
+    val centerX = (
+        leftShoulder.x + rightShoulder.x +
+            leftHip.x + rightHip.x
+        ) / 4f
+    val topY = listOfNotNull(nose?.y, leftShoulder.y, rightShoulder.y).minOrNull()
+        ?: leftShoulder.y
+    val bottomY = maxOf(leftAnkle.y, rightAnkle.y)
+    val bodyHeight = bottomY - topY
+    val leftKneeAngle = calculateAngleDegrees(leftHip, leftKnee, leftAnkle)
+    val rightKneeAngle = calculateAngleDegrees(rightHip, rightKnee, rightAnkle)
+    val isStanding = (leftKneeAngle + rightKneeAngle) / 2f >= 145f
+    val feetAligned = abs(leftAnkle.y - rightAnkle.y) <= maxOf(bodyHeight * 0.06f, 0.02f)
+
+    val readyInZone = bodyHeight in 0.35f..0.86f &&
+        abs(centerX - 0.5f) < 0.72f * 0.38f &&
+        topY > 0.08f &&
+        bottomY < 0.94f &&
+        isStanding &&
+        feetAligned &&
+        previewSize.width > 0 &&
+        previewSize.height > 0
+
+    return JumpRopeMetrics(
+        readyInZone = readyInZone,
+        poseVisible = true,
+        leftFootY = leftAnkle.y,
+        rightFootY = rightAnkle.y,
+        bodyHeight = bodyHeight,
+        feetAligned = feetAligned,
+    )
+}
+
+internal fun calculateAngleDegrees(
+    first: NormalizedPosePoint,
+    middle: NormalizedPosePoint,
+    last: NormalizedPosePoint,
+): Float {
+    val firstX = first.x - middle.x
+    val firstY = first.y - middle.y
+    val lastX = last.x - middle.x
+    val lastY = last.y - middle.y
+    val firstLengthSquared = firstX * firstX + firstY * firstY
+    val lastLengthSquared = lastX * lastX + lastY * lastY
+    if (firstLengthSquared <= 0.000001f || lastLengthSquared <= 0.000001f) {
+        return 180f
+    }
+
+    val cosine = (
+        (firstX * lastX + firstY * lastY) /
+            sqrt(firstLengthSquared * lastLengthSquared)
+        ).coerceIn(-1f, 1f)
+    return Math.toDegrees(acos(cosine).toDouble()).toFloat()
 }
 
 private fun calculateRhythmJumpMetrics(
@@ -1418,7 +2182,7 @@ private fun calculateRhythmJumpMetrics(
         rightHip,
         leftAnkle,
         rightAnkle,
-    ).all { it.score > 0.35f }
+    ).all { it.score > 0.25f }
 
     if (!poseVisible) {
         return RhythmJumpMetrics(poseVisible = false)
@@ -1430,11 +2194,11 @@ private fun calculateRhythmJumpMetrics(
     val bodyHeight = bottomY - topY
 
     val zoneCenterX = 0.5f
-    val zoneTop = 0.19f
-    val zoneBottom = 0.81f
-    val zoneWidth = 0.58f
-    val readyInZone = bodyHeight in 0.45f..0.88f &&
-        abs(centerX - zoneCenterX) < zoneWidth / 4f &&
+    val zoneTop = 0.08f
+    val zoneBottom = 0.94f
+    val zoneWidth = 0.72f
+    val readyInZone = bodyHeight in 0.35f..0.86f &&
+        abs(centerX - zoneCenterX) < zoneWidth * 0.38f &&
         topY > zoneTop &&
         bottomY < zoneBottom &&
         previewSize.width > 0 &&
@@ -1447,17 +2211,15 @@ private fun calculateRhythmJumpMetrics(
     val currentPattern = when {
         averageFootX < 0.38f -> RhythmStepPattern.LEFT
         averageFootX > 0.62f -> RhythmStepPattern.RIGHT
-        stanceWidth > 0.28f -> RhythmStepPattern.APART
-        stanceWidth < 0.14f -> RhythmStepPattern.TOGETHER
-        else -> RhythmStepPattern.TOGETHER
+        stanceWidth > 0.24f -> RhythmStepPattern.APART
+        stanceWidth < 0.18f -> RhythmStepPattern.TOGETHER
+        else -> null
     }
 
     return RhythmJumpMetrics(
         readyInZone = readyInZone,
         poseVisible = true,
         averageFootY = averageFootY,
-        leftFootX = leftAnkle.x,
-        rightFootX = rightAnkle.x,
         currentPattern = currentPattern,
     )
 }
@@ -1468,26 +2230,6 @@ private fun patternLabel(pattern: RhythmStepPattern): String {
         RhythmStepPattern.RIGHT -> "右移"
         RhythmStepPattern.TOGETHER -> "并步"
         RhythmStepPattern.APART -> "分步"
-    }
-}
-
-private fun matchesRhythmTarget(
-    pattern: RhythmStepPattern,
-    leftFootX: Float,
-    rightFootX: Float,
-    halfWidth: Float,
-): Boolean {
-    fun inRange(x: Float, center: Float): Boolean = x in (center - halfWidth)..(center + halfWidth)
-
-    return when (pattern) {
-        RhythmStepPattern.LEFT -> inRange(leftFootX, RHYTHM_LANE_LEFT_X) && inRange(rightFootX, RHYTHM_LANE_LEFT_X)
-        RhythmStepPattern.RIGHT -> inRange(leftFootX, RHYTHM_LANE_RIGHT_X) && inRange(rightFootX, RHYTHM_LANE_RIGHT_X)
-        RhythmStepPattern.TOGETHER -> inRange(leftFootX, RHYTHM_LANE_CENTER_X) && inRange(rightFootX, RHYTHM_LANE_CENTER_X)
-        RhythmStepPattern.APART -> {
-            val direct = inRange(leftFootX, RHYTHM_LANE_LEFT_X) && inRange(rightFootX, RHYTHM_LANE_RIGHT_X)
-            val swapped = inRange(leftFootX, RHYTHM_LANE_RIGHT_X) && inRange(rightFootX, RHYTHM_LANE_LEFT_X)
-            direct || swapped
-        }
     }
 }
 
