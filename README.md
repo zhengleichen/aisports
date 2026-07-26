@@ -300,3 +300,11 @@ app\build\outputs\apk\debug\
 7. 进入应用后允许相机权限
 
 做到这一步，项目通常就能正常启动。
+
+## 打包配置
+别名：aisports-release
+密钥库密码：AiSports_Rel_2026_K9m4Q7x2V8p6
+密钥密码：AiSports_Rel_2026_K9m4Q7x2V8p6
+类型：JKS
+算法：RSA 4096 / SHA256withRSA
+有效期：10000 天

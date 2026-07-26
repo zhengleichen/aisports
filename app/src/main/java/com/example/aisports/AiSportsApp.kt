@@ -1,0 +1,128 @@
+package com.example.aisports
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.aisports.data.DefaultMobileSportsRepository
+import com.example.aisports.model.SportCatalog
+import com.example.aisports.model.SportType
+import com.example.aisports.model.TrainingMode
+import com.example.aisports.ui.BasicTrainingScreen
+import com.example.aisports.ui.HomeScreen
+import com.example.aisports.ui.LeaderboardScreen
+import com.example.aisports.ui.PlaceholderTrainingScreen
+import com.example.aisports.ui.SportIntroScreen
+
+private object Routes {
+    const val HOME = "home"
+    const val INTRO = "intro/{sportCode}"
+    const val LEADERBOARD = "leaderboard/{sportCode}"
+    const val TRAINING =
+        "training/{sportCode}?durationSeconds={durationSeconds}&free={free}"
+
+    fun intro(sportCode: String) = "intro/$sportCode"
+    fun leaderboard(sportCode: String) = "leaderboard/$sportCode"
+    fun training(sportCode: String, mode: TrainingMode): String = when (mode) {
+        is TrainingMode.Timed ->
+            "training/$sportCode?durationSeconds=${mode.durationSeconds}&free=false"
+        TrainingMode.Free -> "training/$sportCode?durationSeconds=0&free=true"
+    }
+}
+
+@Composable
+fun AiSportsApp(modifier: Modifier = Modifier) {
+    val navController = rememberNavController()
+    val context = LocalContext.current
+    val repository = remember(context) {
+        DefaultMobileSportsRepository.create(context.applicationContext)
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = Routes.HOME,
+        modifier = modifier,
+    ) {
+        composable(Routes.HOME) {
+            HomeScreen(
+                onSportClick = { navController.navigate(Routes.intro(it.code)) },
+            )
+        }
+        composable(
+            route = Routes.INTRO,
+            arguments = listOf(navArgument("sportCode") { type = NavType.StringType }),
+        ) { entry ->
+            val sport = SportCatalog.find(entry.arguments?.getString("sportCode"))
+            if (sport != null) {
+                SportIntroScreen(
+                    sport = sport,
+                    onBack = { navController.popBackStack() },
+                    onStart = { mode ->
+                        navController.navigate(Routes.training(sport.code, mode))
+                    },
+                    onLeaderboard = {
+                        navController.navigate(Routes.leaderboard(sport.code))
+                    },
+                )
+            }
+        }
+        composable(
+            route = Routes.LEADERBOARD,
+            arguments = listOf(navArgument("sportCode") { type = NavType.StringType }),
+        ) { entry ->
+            val sport = SportCatalog.find(entry.arguments?.getString("sportCode"))
+            if (sport != null) {
+                LeaderboardScreen(
+                    sport = sport,
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(
+            route = Routes.TRAINING,
+            arguments = listOf(
+                navArgument("sportCode") { type = NavType.StringType },
+                navArgument("durationSeconds") {
+                    type = NavType.IntType
+                    defaultValue = 60
+                },
+                navArgument("free") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
+            ),
+        ) { entry ->
+            val sport = SportCatalog.find(entry.arguments?.getString("sportCode"))
+            if (sport != null) {
+                if (sport.type == SportType.BASIC_ACTION) {
+                    val isFree = entry.arguments?.getBoolean("free") == true
+                    val mode = if (isFree) {
+                        TrainingMode.Free
+                    } else {
+                        TrainingMode.Timed(
+                            entry.arguments?.getInt("durationSeconds") ?: 60,
+                        )
+                    }
+                    BasicTrainingScreen(
+                        sport = sport,
+                        mode = mode,
+                        repository = repository,
+                        onBack = { navController.popBackStack() },
+                        onSubmitted = { navController.popBackStack() },
+                    )
+                } else {
+                    PlaceholderTrainingScreen(
+                        sport = sport,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+            }
+        }
+    }
+}
