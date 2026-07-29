@@ -2,7 +2,11 @@ package com.example.aisports.ui
 
 import com.example.aisports.NormalizedPosePoint
 import com.google.mlkit.vision.pose.PoseLandmark
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
@@ -10,6 +14,7 @@ internal enum class FruitObjectType {
     APPLE,
     TANGERINE,
     WATERMELON,
+    BANANA,
     BOMB,
 }
 
@@ -42,6 +47,36 @@ internal data class FlyingFruit(
     val rotationSpeed: Float,
 )
 
+internal data class CutFruitHalf(
+    val id: Long,
+    val type: FruitObjectType,
+    val side: Int,
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val velocityX: Float,
+    val velocityY: Float,
+    val rotationDegrees: Float,
+    val rotationSpeed: Float,
+    val cutAngleDegrees: Float,
+    val ageSeconds: Float = 0f,
+)
+
+internal data class JuiceParticle(
+    val id: Long,
+    val type: FruitObjectType,
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val velocityX: Float,
+    val velocityY: Float,
+    val ageSeconds: Float = 0f,
+    val lifetimeSeconds: Float,
+) {
+    val alpha: Float
+        get() = (1f - ageSeconds / lifetimeSeconds).coerceIn(0f, 1f)
+}
+
 internal data class FruitCutStats(
     val leftHandHits: Int = 0,
     val rightHandHits: Int = 0,
@@ -58,11 +93,14 @@ internal data class FruitCutStats(
 
 internal data class FruitCutGameSnapshot(
     val objects: List<FlyingFruit> = emptyList(),
+    val cutHalves: List<CutFruitHalf> = emptyList(),
+    val juiceParticles: List<JuiceParticle> = emptyList(),
     val leftTrail: List<FruitCutPoint> = emptyList(),
     val rightTrail: List<FruitCutPoint> = emptyList(),
     val stats: FruitCutStats = FruitCutStats(),
     val currentCombo: Int = 0,
     val feedback: String? = null,
+    val sliceSoundEventCount: Int = 0,
 )
 
 internal class FruitCutGameEngine(
@@ -78,29 +116,37 @@ internal class FruitCutGameEngine(
     )
 
     private val objects = mutableListOf<FlyingFruit>()
+    private val cutHalves = mutableListOf<CutFruitHalf>()
+    private val juiceParticles = mutableListOf<JuiceParticle>()
     private val leftTracker = HandTracker()
     private val rightTracker = HandTracker()
     private var stats = FruitCutStats()
     private var currentCombo = 0
     private var lastFruitHitMs = Long.MIN_VALUE
     private var nextObjectId = 1L
+    private var nextEffectId = 1L
     private var spawnElapsedSeconds = 0f
     private var nextSpawnSeconds = 0.35f
     private var feedback: String? = null
     private var feedbackExpiresAtMs = 0L
+    private var sliceSoundEventCount = 0
 
     fun reset(): FruitCutGameSnapshot {
         objects.clear()
+        cutHalves.clear()
+        juiceParticles.clear()
         clearTracker(leftTracker)
         clearTracker(rightTracker)
         stats = FruitCutStats()
         currentCombo = 0
         lastFruitHitMs = Long.MIN_VALUE
         nextObjectId = 1L
+        nextEffectId = 1L
         spawnElapsedSeconds = 0f
         nextSpawnSeconds = 0.35f
         feedback = null
         feedbackExpiresAtMs = 0L
+        sliceSoundEventCount = 0
         return snapshot()
     }
 
@@ -116,6 +162,31 @@ internal class FruitCutGameEngine(
             )
         }
         objects.removeAll { it.y - it.radius > 1.18f || it.x < -0.18f || it.x > 1.18f }
+        for (index in cutHalves.indices) {
+            val half = cutHalves[index]
+            cutHalves[index] = half.copy(
+                x = half.x + half.velocityX * safeDelta,
+                y = half.y + half.velocityY * safeDelta,
+                velocityY = half.velocityY + EFFECT_GRAVITY * safeDelta,
+                rotationDegrees = half.rotationDegrees + half.rotationSpeed * safeDelta,
+                ageSeconds = half.ageSeconds + safeDelta,
+            )
+        }
+        cutHalves.removeAll {
+            it.ageSeconds >= HALF_LIFETIME_SECONDS || it.y - it.radius > 1.2f
+        }
+        for (index in juiceParticles.indices) {
+            val particle = juiceParticles[index]
+            juiceParticles[index] = particle.copy(
+                x = particle.x + particle.velocityX * safeDelta,
+                y = particle.y + particle.velocityY * safeDelta,
+                velocityY = particle.velocityY + PARTICLE_GRAVITY * safeDelta,
+                ageSeconds = particle.ageSeconds + safeDelta,
+            )
+        }
+        juiceParticles.removeAll {
+            it.ageSeconds >= it.lifetimeSeconds || it.y > 1.15f
+        }
 
         spawnElapsedSeconds += safeDelta
         if (spawnElapsedSeconds >= nextSpawnSeconds && objects.size < MAX_OBJECTS) {
@@ -234,6 +305,8 @@ internal class FruitCutGameEngine(
                 feedback = "炸弹 -$BOMB_PENALTY"
                 feedbackExpiresAtMs = timestampMs + FEEDBACK_DURATION_MS
             } else {
+                createCutEffects(item, previous, current)
+                sliceSoundEventCount += 1
                 if (timestampMs - lastFruitHitMs > COMBO_WINDOW_MS) {
                     currentCombo = 0
                 }
@@ -286,10 +359,11 @@ internal class FruitCutGameEngine(
         val type = if (random.nextFloat() < BOMB_CHANCE) {
             FruitObjectType.BOMB
         } else {
-            when (random.nextInt(3)) {
+            when (random.nextInt(4)) {
                 0 -> FruitObjectType.APPLE
                 1 -> FruitObjectType.TANGERINE
-                else -> FruitObjectType.WATERMELON
+                2 -> FruitObjectType.WATERMELON
+                else -> FruitObjectType.BANANA
             }
         }
         val startX = 0.13f + random.nextFloat() * 0.74f
@@ -306,6 +380,52 @@ internal class FruitCutGameEngine(
             rotationDegrees = random.nextFloat() * 360f,
             rotationSpeed = (random.nextFloat() - 0.5f) * 190f,
         )
+    }
+
+    private fun createCutEffects(
+        item: FlyingFruit,
+        start: FruitCutPoint,
+        end: FruitCutPoint,
+    ) {
+        val swipeX = end.x - start.x
+        val swipeY = end.y - start.y
+        val swipeLength = sqrt(swipeX * swipeX + swipeY * swipeY).coerceAtLeast(0.0001f)
+        val normalX = -swipeY / swipeLength
+        val normalY = swipeX / swipeLength
+        val cutAngleDegrees = Math.toDegrees(
+            atan2(swipeY.toDouble(), swipeX.toDouble()),
+        ).toFloat()
+
+        for (side in listOf(-1, 1)) {
+            cutHalves += CutFruitHalf(
+                id = nextEffectId++,
+                type = item.type,
+                side = side,
+                x = item.x + normalX * side * 0.008f,
+                y = item.y + normalY * side * 0.008f,
+                radius = item.radius,
+                velocityX = item.velocityX + normalX * side * 0.24f,
+                velocityY = item.velocityY + normalY * side * 0.24f - 0.08f,
+                rotationDegrees = item.rotationDegrees,
+                rotationSpeed = item.rotationSpeed + side * 260f,
+                cutAngleDegrees = cutAngleDegrees,
+            )
+        }
+
+        repeat(PARTICLE_COUNT) {
+            val angle = random.nextFloat() * (PI.toFloat() * 2f)
+            val speed = 0.10f + random.nextFloat() * 0.34f
+            juiceParticles += JuiceParticle(
+                id = nextEffectId++,
+                type = item.type,
+                x = item.x,
+                y = item.y,
+                radius = 0.003f + random.nextFloat() * 0.005f,
+                velocityX = cos(angle) * speed + item.velocityX * 0.35f,
+                velocityY = sin(angle) * speed + item.velocityY * 0.20f - 0.08f,
+                lifetimeSeconds = 0.34f + random.nextFloat() * 0.34f,
+            )
+        }
     }
 
     private fun calculateShoulderWidth(points: Map<Int, NormalizedPosePoint>): Float {
@@ -341,17 +461,24 @@ internal class FruitCutGameEngine(
 
     private fun snapshot() = FruitCutGameSnapshot(
         objects = objects.toList(),
+        cutHalves = cutHalves.toList(),
+        juiceParticles = juiceParticles.toList(),
         leftTrail = leftTracker.trail.toList(),
         rightTrail = rightTracker.trail.toList(),
         stats = stats,
         currentCombo = currentCombo,
         feedback = feedback,
+        sliceSoundEventCount = sliceSoundEventCount,
     )
 
     private companion object {
         const val MIN_LANDMARK_SCORE = 0.25f
         const val DEFAULT_SHOULDER_WIDTH = 0.22f
         const val GRAVITY = 0.92f
+        const val EFFECT_GRAVITY = 1.16f
+        const val PARTICLE_GRAVITY = 0.72f
+        const val HALF_LIFETIME_SECONDS = 1.05f
+        const val PARTICLE_COUNT = 18
         const val HIT_PADDING = 0.014f
         const val BOMB_CHANCE = 0.13f
         const val MAX_OBJECTS = 7

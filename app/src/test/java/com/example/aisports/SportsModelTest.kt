@@ -11,13 +11,14 @@ import org.junit.Test
 
 class SportsModelTest {
     @Test
-    fun catalogContainsRequestedFiveSportsInThreeCategories() {
+    fun catalogContainsCurrentSportsInThreeCategories() {
         assertEquals(
             listOf(
                 "squat",
                 "jump_rope",
                 "jumping_jack",
                 "fruit_cut",
+                "rhythm_dance",
                 "broadcast_exercise_8",
             ),
             SportCatalog.items.map { it.code },

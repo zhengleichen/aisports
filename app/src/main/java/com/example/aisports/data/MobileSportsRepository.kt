@@ -41,7 +41,7 @@ interface MobileSportsRepository {
     suspend fun submitRecord(
         result: TrainingResult,
         studentNo: String,
-        fileUrl: String,
+        fileUrl: String?,
     ): SubmitRecordResponse
 
     suspend fun getLeaderboard(
@@ -137,7 +137,7 @@ class DefaultMobileSportsRepository(
     override suspend fun submitRecord(
         result: TrainingResult,
         studentNo: String,
-        fileUrl: String,
+        fileUrl: String?,
     ): SubmitRecordResponse {
         val response = api.submitRecord(
             SubmitRecordRequest(

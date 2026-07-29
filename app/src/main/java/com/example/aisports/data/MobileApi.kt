@@ -41,7 +41,7 @@ data class SubmitRecordRequest(
     val sportCode: String,
     val scoreValue: Int,
     val durationSeconds: Int,
-    val fileUrl: String,
+    val fileUrl: String?,
     val rankEnabled: Boolean = true,
     val isFreeMode: Boolean,
 )

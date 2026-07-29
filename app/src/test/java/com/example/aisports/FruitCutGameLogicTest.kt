@@ -60,6 +60,9 @@ class FruitCutGameLogicTest {
         assertEquals(0, hitSnapshot.stats.rightHandHits)
         assertEquals(10, hitSnapshot.stats.score)
         assertEquals(1, hitSnapshot.currentCombo)
+        assertEquals(2, hitSnapshot.cutHalves.size)
+        assertEquals(18, hitSnapshot.juiceParticles.size)
+        assertEquals(1, hitSnapshot.sliceSoundEventCount)
 
         val completedSwipe = engine.advance(deltaSeconds = 0f, timestampMs = 260L)
         assertEquals(1, completedSwipe.stats.horizontalSwipes)
@@ -77,7 +80,28 @@ class FruitCutGameLogicTest {
         val snapshot = engine.updatePose(pose(leftWristX = 0.51f), timestampMs = 100L)
 
         assertEquals(0, snapshot.stats.totalFruitHits)
+        assertTrue(snapshot.cutHalves.isEmpty())
+        assertTrue(snapshot.juiceParticles.isEmpty())
+        assertEquals(0, snapshot.sliceSoundEventCount)
         assertEquals(1, snapshot.objects.size)
+    }
+
+    @Test
+    fun bananaUsesTheSameScoringAndCutEffectsAsOtherFruit() {
+        val engine = FruitCutGameEngine(Random(4))
+        engine.reset()
+        engine.addObjectForTest(testObject(type = FruitObjectType.BANANA))
+
+        engine.updatePose(pose(leftWristX = 0.30f), timestampMs = 0L)
+        val snapshot = engine.updatePose(pose(leftWristX = 0.70f), timestampMs = 100L)
+
+        assertEquals(10, snapshot.stats.score)
+        assertEquals(1, snapshot.stats.leftHandHits)
+        assertEquals(2, snapshot.cutHalves.size)
+        assertTrue(snapshot.cutHalves.all { it.type == FruitObjectType.BANANA })
+        assertEquals(18, snapshot.juiceParticles.size)
+        assertTrue(snapshot.juiceParticles.all { it.type == FruitObjectType.BANANA })
+        assertEquals(1, snapshot.sliceSoundEventCount)
     }
 
     @Test

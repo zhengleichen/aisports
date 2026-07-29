@@ -45,15 +45,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +62,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.aisports.NormalizedPosePoint
-import com.example.aisports.R
 import com.example.aisports.data.MobileSportsRepository
 import com.example.aisports.model.FruitCutResultStats
 import com.example.aisports.model.SportDefinition
@@ -74,7 +74,6 @@ import com.google.mlkit.vision.pose.accurate.AccuratePoseDetectorOptions
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private enum class FruitSessionStage {
@@ -145,6 +144,7 @@ private fun FruitCutCameraContent(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val sliceSoundPlayer = remember(context) { FruitSliceSoundPlayer(context.applicationContext) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember {
         PreviewView(context).apply {
@@ -169,6 +169,7 @@ private fun FruitCutCameraContent(
     val pointsState = remember { mutableStateOf<Map<Int, NormalizedPosePoint>>(emptyMap()) }
     val engine = remember { FruitCutGameEngine() }
     var gameSnapshot by remember { mutableStateOf(FruitCutGameSnapshot()) }
+    var playedSliceEventCount by remember { mutableIntStateOf(0) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     var cameraBound by remember { mutableStateOf(false) }
     var recordingSupported by remember { mutableStateOf(true) }
@@ -194,6 +195,7 @@ private fun FruitCutCameraContent(
             runCatching { activeRecording?.stop() }
             currentVideoFile?.delete()
             poseDetector.close()
+            sliceSoundPlayer.release()
             cameraExecutor.shutdown()
         }
     }
@@ -333,6 +335,16 @@ private fun FruitCutCameraContent(
                 points = pointsState.value,
                 timestampMs = SystemClock.elapsedRealtime(),
             )
+        }
+    }
+
+    LaunchedEffect(gameSnapshot.sliceSoundEventCount) {
+        val currentCount = gameSnapshot.sliceSoundEventCount
+        if (currentCount == 0) {
+            playedSliceEventCount = 0
+        } else if (currentCount > playedSliceEventCount) {
+            sliceSoundPlayer.play(currentCount - playedSliceEventCount)
+            playedSliceEventCount = currentCount
         }
     }
 
@@ -549,48 +561,145 @@ private fun FruitGameCanvas(
     snapshot: FruitCutGameSnapshot,
     modifier: Modifier = Modifier,
 ) {
-    val apple = ImageBitmap.imageResource(R.drawable.fruit_apple_3d)
-    val tangerine = ImageBitmap.imageResource(R.drawable.fruit_tangerine_3d)
-    val watermelon = ImageBitmap.imageResource(R.drawable.fruit_watermelon_3d)
-    val bomb = ImageBitmap.imageResource(R.drawable.bomb_3d)
-
     Canvas(modifier = modifier.fillMaxSize()) {
         snapshot.objects.forEach { item ->
-            val image = when (item.type) {
-                FruitObjectType.APPLE -> apple
-                FruitObjectType.TANGERINE -> tangerine
-                FruitObjectType.WATERMELON -> watermelon
-                FruitObjectType.BOMB -> bomb
-            }
-            val center = Offset(item.x * size.width, item.y * size.height)
-            val radiusPx = item.radius * size.minDimension * 1.2f
-            val diameterPx = radiusPx * 2f
+            drawFlyingFruit(item)
+        }
+        snapshot.cutHalves.forEach { half ->
+            drawCutFruitHalf(half)
+        }
+        snapshot.juiceParticles.forEach { particle ->
             drawCircle(
-                color = if (item.type == FruitObjectType.BOMB) {
-                    Color(0x66FF3B30)
-                } else {
-                    Color.Black.copy(alpha = 0.24f)
-                },
-                radius = radiusPx * 0.92f,
-                center = center + Offset(0f, radiusPx * 0.12f),
+                color = juiceColor(particle.type).copy(alpha = particle.alpha),
+                radius = particle.radius * size.minDimension,
+                center = Offset(particle.x * size.width, particle.y * size.height),
             )
-            rotate(degrees = item.rotationDegrees, pivot = center) {
-                drawImage(
-                    image = image,
-                    dstOffset = IntOffset(
-                        (center.x - radiusPx).roundToInt(),
-                        (center.y - radiusPx).roundToInt(),
-                    ),
-                    dstSize = IntSize(
-                        diameterPx.roundToInt(),
-                        diameterPx.roundToInt(),
-                    ),
-                )
-            }
         }
         drawTrail(snapshot.leftTrail, Color(0xFF7CF7FF))
         drawTrail(snapshot.rightTrail, Color(0xFFFFD166))
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFlyingFruit(item: FlyingFruit) {
+    val center = Offset(item.x * size.width, item.y * size.height)
+    val radius = item.radius * size.minDimension * 1.2f
+    drawCircle(
+        color = if (item.type == FruitObjectType.BOMB) Color(0x66FF3B30) else Color.Black.copy(0.24f),
+        radius = radius * 0.92f,
+        center = center + Offset(0f, radius * 0.13f),
+    )
+    rotate(item.rotationDegrees, pivot = center) {
+        drawCanvasFruit(item.type, center, radius)
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCutFruitHalf(half: CutFruitHalf) {
+    val center = Offset(half.x * size.width, half.y * size.height)
+    val radius = half.radius * size.minDimension * 1.2f
+    val alpha = (1f - half.ageSeconds / 1.05f).coerceIn(0f, 1f)
+    rotate(half.rotationDegrees + half.cutAngleDegrees, pivot = center) {
+        if (half.side < 0) {
+            clipRect(center.x - radius * 1.5f, center.y - radius * 1.5f, center.x, center.y + radius * 1.5f) {
+                drawCanvasFruit(half.type, center, radius, alpha)
+            }
+        } else {
+            clipRect(center.x, center.y - radius * 1.5f, center.x + radius * 1.5f, center.y + radius * 1.5f) {
+                drawCanvasFruit(half.type, center, radius, alpha)
+            }
+        }
+        val cutExtent = if (half.type == FruitObjectType.BANANA) 0.34f else 0.78f
+        drawLine(
+            color = fleshColor(half.type).copy(alpha = alpha),
+            start = center - Offset(0f, radius * cutExtent),
+            end = center + Offset(0f, radius * cutExtent),
+            strokeWidth = radius * if (half.type == FruitObjectType.BANANA) 0.18f else 0.12f,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCanvasFruit(
+    type: FruitObjectType,
+    center: Offset,
+    radius: Float,
+    alpha: Float = 1f,
+) {
+    when (type) {
+        FruitObjectType.APPLE -> {
+            drawCircle(Color(0xFF8E1820).copy(alpha = alpha), radius, center)
+            drawCircle(Color(0xFFE53935).copy(alpha = alpha), radius * 0.88f, center + Offset(0f, radius * 0.08f))
+            drawCircle(Color.White.copy(alpha = alpha * 0.48f), radius * 0.17f, center - Offset(radius * 0.34f, radius * 0.32f))
+            drawLine(Color(0xFF5D3A1A).copy(alpha = alpha), center - Offset(0f, radius * 0.84f), center + Offset(radius * 0.10f, -radius * 1.25f), radius * 0.13f, cap = StrokeCap.Round)
+            rotate(-25f, pivot = center) {
+                drawOval(Color(0xFF5AB34F).copy(alpha = alpha), center + Offset(radius * 0.03f, -radius * 1.18f), Size(radius * 0.64f, radius * 0.30f))
+            }
+        }
+        FruitObjectType.TANGERINE -> {
+            drawCircle(Color(0xFFE56B08).copy(alpha = alpha), radius, center)
+            drawCircle(Color(0xFFFFA726).copy(alpha = alpha), radius * 0.90f, center)
+            drawCircle(Color.White.copy(alpha = alpha * 0.45f), radius * 0.16f, center - Offset(radius * 0.32f, radius * 0.34f))
+            repeat(6) { index ->
+                rotate(index * 60f, pivot = center) {
+                    drawLine(Color(0xFFFFCC80).copy(alpha = alpha * 0.42f), center, center - Offset(0f, radius * 0.80f), radius * 0.035f)
+                }
+            }
+            drawCircle(Color(0xFF4F9A3D).copy(alpha = alpha), radius * 0.13f, center - Offset(0f, radius * 0.88f))
+        }
+        FruitObjectType.WATERMELON -> {
+            drawCircle(Color(0xFF174E2B).copy(alpha = alpha), radius, center)
+            drawCircle(Color(0xFF4CAF50).copy(alpha = alpha), radius * 0.91f, center)
+            drawArc(Color(0xFF1F7A3B).copy(alpha = alpha), 65f, 230f, false, center - Offset(radius * 0.72f, radius * 0.92f), Size(radius * 1.44f, radius * 1.84f), style = Stroke(radius * 0.10f))
+            drawArc(Color(0xFF8BCF62).copy(alpha = alpha), 245f, 230f, false, center - Offset(radius * 0.48f, radius * 0.92f), Size(radius * 0.96f, radius * 1.84f), style = Stroke(radius * 0.08f))
+            drawCircle(Color.White.copy(alpha = alpha * 0.34f), radius * 0.14f, center - Offset(radius * 0.34f, radius * 0.34f))
+        }
+        FruitObjectType.BANANA -> {
+            val arcTopLeft = center - Offset(radius, radius * 0.68f)
+            val arcSize = Size(radius * 2f, radius * 1.36f)
+            drawArc(
+                color = Color(0xFF8A5A00).copy(alpha = alpha),
+                startAngle = 22f,
+                sweepAngle = 136f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = radius * 0.58f, cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = Color(0xFFFFD42A).copy(alpha = alpha),
+                startAngle = 22f,
+                sweepAngle = 136f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = radius * 0.43f, cap = StrokeCap.Round),
+            )
+            drawArc(Color(0xFFFFF39A).copy(alpha = alpha * 0.80f), 30f, 112f, false, arcTopLeft, arcSize, style = Stroke(radius * 0.075f, cap = StrokeCap.Round))
+        }
+        FruitObjectType.BOMB -> {
+            drawCircle(Color(0xFF101217).copy(alpha = alpha), radius, center)
+            drawCircle(Color(0xFF343A44).copy(alpha = alpha), radius * 0.84f, center)
+            drawCircle(Color.White.copy(alpha = alpha * 0.36f), radius * 0.17f, center - Offset(radius * 0.30f, radius * 0.34f))
+            drawLine(Color(0xFF795548).copy(alpha = alpha), center - Offset(0f, radius * 0.90f), center + Offset(radius * 0.36f, -radius * 1.26f), radius * 0.12f, cap = StrokeCap.Round)
+            drawCircle(Color(0xFFFFC107).copy(alpha = alpha), radius * 0.18f, center + Offset(radius * 0.42f, -radius * 1.30f))
+            drawCircle(Color(0xFFFF5722).copy(alpha = alpha), radius * 0.09f, center + Offset(radius * 0.42f, -radius * 1.30f))
+        }
+    }
+}
+
+private fun juiceColor(type: FruitObjectType): Color = when (type) {
+    FruitObjectType.APPLE -> Color(0xFFFF5252)
+    FruitObjectType.TANGERINE -> Color(0xFFFFA726)
+    FruitObjectType.WATERMELON -> Color(0xFFFF4562)
+    FruitObjectType.BANANA -> Color(0xFFFFE66D)
+    FruitObjectType.BOMB -> Color(0xFFFFC107)
+}
+
+private fun fleshColor(type: FruitObjectType): Color = when (type) {
+    FruitObjectType.APPLE -> Color(0xFFFFF3D0)
+    FruitObjectType.TANGERINE -> Color(0xFFFFD180)
+    FruitObjectType.WATERMELON -> Color(0xFFFF5470)
+    FruitObjectType.BANANA -> Color(0xFFFFF1B8)
+    FruitObjectType.BOMB -> Color(0xFF616771)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTrail(

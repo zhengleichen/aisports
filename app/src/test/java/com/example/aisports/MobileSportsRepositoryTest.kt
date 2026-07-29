@@ -187,6 +187,39 @@ class MobileSportsRepositoryTest {
     }
 
     @Test
+    fun scoreOnlyRecordOmitsFileUrl() = runTest {
+        server.enqueue(
+            jsonResponse(
+                """
+                {
+                  "success": true,
+                  "recordId": 13,
+                  "recordNo": "REC13"
+                }
+                """.trimIndent(),
+            ),
+        )
+        val result = TrainingResult(
+            sport = SportCatalog.find("squat")!!,
+            score = 25,
+            durationSeconds = 70,
+            isFreeMode = true,
+            videoFile = null,
+        )
+
+        repository.submitRecord(
+            result = result,
+            studentNo = "S2026002",
+            fileUrl = null,
+        )
+
+        val requestJson = server.takeRequest().body.readUtf8()
+        assertTrue(requestJson.contains("\"studentNo\":\"S2026002\""))
+        assertTrue(requestJson.contains("\"isFreeMode\":true"))
+        assertFalse(requestJson.contains("\"fileUrl\""))
+    }
+
+    @Test
     fun backendChineseErrorMessageIsPreserved() = runTest {
         server.enqueue(
             jsonResponse(

@@ -209,6 +209,23 @@ class SubmissionViewModel(
         }
     }
 
+    fun submitScoreOnly(result: TrainingResult, studentNo: String) {
+        if (submitJob?.isActive == true || studentNo.trim().isEmpty()) return
+        submitJob = viewModelScope.launch {
+            try {
+                _uiState.value = SubmissionUiState.Working("正在提交运动成绩…")
+                val response = repository.submitRecord(result, studentNo, null)
+                _uiState.value = SubmissionUiState.Success(response.recordNo)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.value = SubmissionUiState.Failed(
+                    error.message ?: "成绩上传失败，请稍后重试",
+                )
+            }
+        }
+    }
+
     class Factory(
         private val repository: MobileSportsRepository,
     ) : ViewModelProvider.Factory {
@@ -595,6 +612,7 @@ private fun BasicTrainingCameraContent(
                 result = null
                 onSubmitted()
             },
+            showTwoButtons = recordingSupported && completedResult.videoFile != null,
         )
     }
 
@@ -661,6 +679,7 @@ internal fun ResultSubmissionDialog(
     repository: MobileSportsRepository,
     onDiscard: () -> Unit,
     onSubmitted: () -> Unit,
+    showTwoButtons: Boolean = false,
 ) {
     val videoFile = result.videoFile
     if (videoFile == null) {
@@ -748,6 +767,21 @@ internal fun ResultSubmissionDialog(
             if (state is SubmissionUiState.Success) {
                 TextButton(onClick = onSubmitted) {
                     Text("完成")
+                }
+            } else if (showTwoButtons) {
+                Column {
+                    TextButton(
+                        onClick = { viewModel.submit(result, studentNo) },
+                        enabled = studentNo.trim().isNotEmpty() && !working,
+                    ) {
+                        Text(if (state is SubmissionUiState.Failed) "重试上传视频+成绩" else "提交成绩和视频")
+                    }
+                    TextButton(
+                        onClick = { viewModel.submitScoreOnly(result, studentNo) },
+                        enabled = studentNo.trim().isNotEmpty() && !working,
+                    ) {
+                        Text("仅提交成绩")
+                    }
                 }
             } else {
                 TextButton(
