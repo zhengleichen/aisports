@@ -14,9 +14,11 @@ import com.example.aisports.model.SportCatalog
 import com.example.aisports.model.SportType
 import com.example.aisports.model.TrainingMode
 import com.example.aisports.ui.BasicTrainingScreen
+import com.example.aisports.ui.FruitCutTrainingScreen
 import com.example.aisports.ui.HomeScreen
 import com.example.aisports.ui.LeaderboardScreen
 import com.example.aisports.ui.PlaceholderTrainingScreen
+import com.example.aisports.ui.RhythmDanceTrainingScreen
 import com.example.aisports.ui.SportIntroScreen
 
 private object Routes {
@@ -100,24 +102,37 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
         ) { entry ->
             val sport = SportCatalog.find(entry.arguments?.getString("sportCode"))
             if (sport != null) {
-                if (sport.type == SportType.BASIC_ACTION) {
-                    val isFree = entry.arguments?.getBoolean("free") == true
-                    val mode = if (isFree) {
-                        TrainingMode.Free
-                    } else {
-                        TrainingMode.Timed(
-                            entry.arguments?.getInt("durationSeconds") ?: 60,
-                        )
-                    }
-                    BasicTrainingScreen(
+                val isFree = entry.arguments?.getBoolean("free") == true
+                val mode = if (isFree) {
+                    TrainingMode.Free
+                } else {
+                    TrainingMode.Timed(
+                        entry.arguments?.getInt("durationSeconds") ?: 60,
+                    )
+                }
+                when (sport.type) {
+                    SportType.BASIC_ACTION -> BasicTrainingScreen(
                         sport = sport,
                         mode = mode,
                         repository = repository,
                         onBack = { navController.popBackStack() },
                         onSubmitted = { navController.popBackStack() },
                     )
-                } else {
-                    PlaceholderTrainingScreen(
+                    SportType.FRUIT_CUT -> FruitCutTrainingScreen(
+                        sport = sport,
+                        mode = mode,
+                        repository = repository,
+                        onBack = { navController.popBackStack() },
+                        onSubmitted = { navController.popBackStack() },
+                    )
+                    SportType.RHYTHM_DANCE -> RhythmDanceTrainingScreen(
+                        sport = sport,
+                        mode = mode,
+                        repository = repository,
+                        onBack = { navController.popBackStack() },
+                        onSubmitted = { navController.popBackStack() },
+                    )
+                    SportType.BROADCAST_EXERCISE -> PlaceholderTrainingScreen(
                         sport = sport,
                         onBack = { navController.popBackStack() },
                     )

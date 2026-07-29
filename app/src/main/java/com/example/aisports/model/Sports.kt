@@ -11,6 +11,7 @@ enum class SportCategory(val title: String) {
 enum class SportType {
     BASIC_ACTION,
     FRUIT_CUT,
+    RHYTHM_DANCE,
     BROADCAST_EXERCISE,
 }
 
@@ -64,8 +65,18 @@ object SportCatalog {
             type = SportType.FRUIT_CUT,
             scoreUnit = "分",
             summary = "挥动手臂切中水果的体感运动游戏",
-            introduction = "保持上半身位于画面中央，通过手臂挥动切中出现的水果。本版本先提供完整页面原型，体感识别功能后续开放。",
-            implemented = false,
+            introduction = "保持上半身位于画面中央，用左右手快速划过水果。切中水果可得分并累积连击，切中炸弹会扣分并中断连击。",
+            implemented = true,
+        ),
+        SportDefinition(
+            code = "rhythm_dance",
+            name = "体感节奏舞步",
+            category = SportCategory.GAME,
+            type = SportType.RHYTHM_DANCE,
+            scoreUnit = "分",
+            summary = "跟随音乐踩踏板、抬膝和跳跃的全身体感游戏",
+            introduction = "保持全身位于画面中央。左脚动作看左侧音符，右脚动作看右侧音符；双脚并拢、分开和跳跃看中间音符。音符出现后按顺序完成动作，系统会记录命中、漏掉和最高连击。",
+            implemented = true,
         ),
         SportDefinition(
             code = "broadcast_exercise_8",
@@ -95,7 +106,24 @@ data class TrainingResult(
     val score: Int,
     val durationSeconds: Int,
     val isFreeMode: Boolean,
-    val videoFile: File,
+    val videoFile: File?,
+    val fruitCutStats: FruitCutResultStats? = null,
+    val rhythmDanceStats: RhythmDanceResultStats? = null,
+)
+
+data class FruitCutResultStats(
+    val leftHandHits: Int,
+    val rightHandHits: Int,
+    val horizontalSwipes: Int,
+    val verticalSwipes: Int,
+    val diagonalSwipes: Int,
+    val maxCombo: Int,
+)
+
+data class RhythmDanceResultStats(
+    val hits: Int,
+    val misses: Int,
+    val maxCombo: Int,
 )
 
 enum class LeaderboardPeriod(

@@ -2,12 +2,12 @@
 
 `AIsports` 是一个基于 **Android + Kotlin + Jetpack Compose + CameraX + ML Kit Pose Detection** 开发的运动识别示例项目。
 
-目前项目内已经实现了四种训练玩法：
+目前项目内已经实现了四种可训练玩法：
 
 - **开合跳**：进入训练页后，先站进屏幕提示区域，倒计时 3 秒后开始自动计数。
 - **深蹲**：正对镜头完成下蹲和站起，通过稳定帧状态机自动计数。
 - **跳绳**：双脚同时离地并稳定落地后计数，动态地面基线会过滤单脚抬起和短暂抖动。
-- **节奏跳跃**：根据屏幕中的掉落方块提示，做左右移动、并步、分步等跳跃动作，系统会进行判定和计分。
+- **体感切水果**：左右手腕轨迹切中 3D 水果得分，避开炸弹，并记录划拉方向和最高连击。
 
 这个项目是一个 **纯 Android 本地项目**，**没有后端服务依赖，也没有额外的环境变量配置**。只要本地 Android 开发环境正常，拿到源码后就可以直接启动。
 
@@ -138,11 +138,12 @@ gradlew.bat
    - 请点击 **允许**
 
 2. **进入首页**
-   - 首页会显示四个训练入口：
+   - 首页会显示四个可训练入口和一个广播体操预览入口：
      - `开合跳`
      - `深蹲`
      - `跳绳`
-     - `节奏跳跃`
+     - `体感切水果`
+     - `第八套广播体操`（页面预览）
 
 3. **进入训练页后站到提示区域内**
    - 识别到你进入中间区域后，会进行 **3 秒倒计时**
@@ -152,7 +153,7 @@ gradlew.bat
    - 开合跳模式会根据你的动作状态自动计数
    - 深蹲模式会在完成下蹲并重新站立后计数
    - 跳绳模式会在双脚完成起跳并稳定落地后计数
-   - 节奏跳跃模式会根据脚步位置和跳跃时机进行判定、连击和计分
+   - 体感切水果模式会记录左右手切中数、横向/竖向/斜向划拉和最高连击
 
 ## 5. 命令行启动和构建
 
@@ -194,15 +195,14 @@ app\build\outputs\apk\debug\
 
 - `app/src/main/java/com/example/aisports/MainActivity.kt`
   - 应用入口
-- `app/src/main/java/com/example/aisports/PoseCameraScreen.kt`
-  - 主要业务逻辑都在这里，包括：
-  - 权限申请
-  - 首页
-  - 开合跳页面
-  - 节奏跳跃页面
-  - CameraX 相机启动
-  - ML Kit 姿态识别
-  - 动作判定和计分逻辑
+- `app/src/main/java/com/example/aisports/AiSportsApp.kt`
+  - 页面导航与运动项目路由
+- `app/src/main/java/com/example/aisports/ui/BasicTrainingScreen.kt`
+  - 基础运动的 CameraX、ML Kit、录像、动作计数和成绩提交
+- `app/src/main/java/com/example/aisports/ui/FruitCutTrainingScreen.kt`
+  - 体感切水果页面、3D 素材绘制和游戏流程
+- `app/src/main/java/com/example/aisports/ui/FruitCutGameLogic.kt`
+  - 手腕轨迹、方向分类、水果/炸弹碰撞、得分和连击逻辑
 - `app/src/main/AndroidManifest.xml`
   - 应用权限与基础配置
 - `app/build.gradle.kts`
@@ -279,11 +279,9 @@ app\build\outputs\apk\debug\
 如果你是第一次维护这个项目，建议按下面顺序阅读代码：
 
 1. 先看 `MainActivity.kt`，理解应用入口
-2. 再看 `PoseCameraScreen.kt` 中的 `PoseApp()`，理解页面切换和权限逻辑
-3. 接着看相机启动逻辑 `startCamera(...)`
-4. 最后看动作判定逻辑：
-   - `calculateJumpingJackMetrics(...)`
-   - `calculateRhythmJumpMetrics(...)`
+2. 再看 `AiSportsApp.kt`，理解页面导航和项目路由
+3. 接着看 `BasicTrainingScreen.kt`，理解相机、录像和成绩提交流程
+4. 最后看 `FruitCutGameLogic.kt` 和 `FruitCutTrainingScreen.kt`，理解体感游戏判定与画面
 
 这样会比较容易理解整个项目是怎么跑起来的。
 

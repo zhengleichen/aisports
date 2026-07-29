@@ -5,7 +5,6 @@ import com.example.aisports.model.SportCatalog
 import com.example.aisports.model.SportCategory
 import com.example.aisports.model.formatDuration
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,7 +24,7 @@ class SportsModelTest {
         )
         assertEquals(3, SportCatalog.byCategory(SportCategory.BASIC).size)
         assertTrue(SportCatalog.find("squat")!!.implemented)
-        assertFalse(SportCatalog.find("fruit_cut")!!.implemented)
+        assertTrue(SportCatalog.find("fruit_cut")!!.implemented)
     }
 
     @Test

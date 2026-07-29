@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.aisports.BuildConfig
 import com.example.aisports.data.MobileSportsRepository
 import com.example.aisports.model.LeaderboardDurations
 import com.example.aisports.model.LeaderboardPeriod
@@ -91,7 +92,13 @@ fun HomeScreen(
                 Text(
                     text = "选择项目，开始今天的运动",
                     color = MutedText,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Text(
+                    text = "版本 ${BuildConfig.VERSION_NAME}（鸿蒙摄像头兼容）",
+                    color = MutedText,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 )
             }
 
@@ -176,6 +183,7 @@ private fun SportCard(
                     text = when (sport.type) {
                         SportType.BASIC_ACTION -> "动"
                         SportType.FRUIT_CUT -> "果"
+                        SportType.RHYTHM_DANCE -> "舞"
                         SportType.BROADCAST_EXERCISE -> "操"
                     },
                     color = BrandBlue,
@@ -300,7 +308,7 @@ fun SportIntroScreen(
                         )
                     }
                 }
-            } else {
+            } else if (!sport.implemented) {
                 Text(
                     text = "当前版本仅开放页面预览，暂不进行识别、计分或成绩上传。",
                     color = Color(0xFF92400E),
@@ -309,6 +317,18 @@ fun SportIntroScreen(
                         .fillMaxWidth()
                         .background(Color(0xFFFFF7D6), RoundedCornerShape(14.dp))
                         .padding(14.dp),
+                )
+            } else if (sport.type == SportType.FRUIT_CUT) {
+                Text(
+                    text = "固定 1 分钟挑战，切中水果得分，避开炸弹并保持连击。",
+                    color = MutedText,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+            } else if (sport.type == SportType.RHYTHM_DANCE) {
+                Text(
+                    text = "固定 1 分钟挑战，音符出现后按顺序完成脚步、抬膝或跳跃动作。",
+                    color = MutedText,
+                    modifier = Modifier.padding(top = 24.dp),
                 )
             }
 
@@ -542,6 +562,7 @@ fun PlaceholderTrainingScreen(
 ) {
     when (sport.type) {
         SportType.FRUIT_CUT -> FruitCutPrototype(onBack = onBack, modifier = modifier)
+        SportType.RHYTHM_DANCE -> Unit
         SportType.BROADCAST_EXERCISE ->
             BroadcastPrototype(onBack = onBack, modifier = modifier)
         SportType.BASIC_ACTION -> Unit

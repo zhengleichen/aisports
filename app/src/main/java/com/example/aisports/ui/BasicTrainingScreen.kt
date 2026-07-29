@@ -187,10 +187,12 @@ class SubmissionViewModel(
             try {
                 var fileUrl = uploadedFileUrl
                 if (fileUrl == null) {
+                    val videoFile = result.videoFile
+                        ?: throw IllegalStateException("当前设备未生成运动录像")
                     _uiState.value = SubmissionUiState.Working("正在获取上传凭证…")
                     val sign = repository.requestUploadSign(result)
                     _uiState.value = SubmissionUiState.Working("正在上传运动视频…")
-                    repository.uploadVideo(sign, result.videoFile)
+                    repository.uploadVideo(sign, videoFile)
                     fileUrl = sign.fileUrl
                     uploadedFileUrl = fileUrl
                 }
@@ -299,6 +301,7 @@ private fun BasicTrainingCameraContent(
     val pointsState = remember { mutableStateOf<Map<Int, NormalizedPosePoint>>(emptyMap()) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     var cameraBound by remember { mutableStateOf(false) }
+    var recordingSupported by remember { mutableStateOf(true) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var stage by remember { mutableStateOf(SessionStage.PREPARING) }
     var countdown by remember { mutableIntStateOf(3) }
@@ -341,7 +344,10 @@ private fun BasicTrainingCameraContent(
             poseDetector = poseDetector,
             pointsState = pointsState,
             videoCapture = videoCapture,
-            onBound = { cameraBound = true },
+            onBound = { supportsRecording ->
+                recordingSupported = supportsRecording
+                cameraBound = true
+            },
             onError = {
                 cameraBound = false
                 cameraError = it
@@ -350,6 +356,13 @@ private fun BasicTrainingCameraContent(
     }
 
     fun startRecordingAndSession() {
+        if (!recordingSupported) {
+            currentVideoFile = null
+            elapsedSeconds = 0
+            score = 0
+            stage = SessionStage.RUNNING
+            return
+        }
         val file = File(
             context.cacheDir,
             "ai-sports-${sport.code}-${System.currentTimeMillis()}.mp4",
@@ -394,6 +407,21 @@ private fun BasicTrainingCameraContent(
 
     fun finishSession() {
         if (stage != SessionStage.RUNNING) return
+        if (!recordingSupported) {
+            val duration = when (mode) {
+                is TrainingMode.Timed -> mode.durationSeconds
+                TrainingMode.Free -> elapsedSeconds.coerceAtLeast(1)
+            }
+            result = TrainingResult(
+                sport = sport,
+                score = score,
+                durationSeconds = duration,
+                isFreeMode = mode is TrainingMode.Free,
+                videoFile = null,
+            )
+            stage = SessionStage.RESULT
+            return
+        }
         stage = SessionStage.FINALIZING
         val recording = activeRecording
         if (recording == null) {
@@ -499,6 +527,20 @@ private fun BasicTrainingCameraContent(
             )
         }
 
+        if (cameraBound && !recordingSupported && stage != SessionStage.RESULT) {
+            Text(
+                text = "兼容模式：不录像，成绩仅在本机显示",
+                color = Color.White,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 112.dp)
+                    .background(Color(0xCC92400E), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
+
         if (stage == SessionStage.FINALIZING) {
             MessagePanel(
                 title = "正在生成运动视频",
@@ -544,12 +586,12 @@ private fun BasicTrainingCameraContent(
             result = completedResult,
             repository = repository,
             onDiscard = {
-                completedResult.videoFile.delete()
+                completedResult.videoFile?.delete()
                 result = null
                 onBack()
             },
             onSubmitted = {
-                completedResult.videoFile.delete()
+                completedResult.videoFile?.delete()
                 result = null
                 onSubmitted()
             },
@@ -614,14 +656,38 @@ private fun BasicTrainingCameraContent(
 }
 
 @Composable
-private fun ResultSubmissionDialog(
+internal fun ResultSubmissionDialog(
     result: TrainingResult,
     repository: MobileSportsRepository,
     onDiscard: () -> Unit,
     onSubmitted: () -> Unit,
 ) {
+    val videoFile = result.videoFile
+    if (videoFile == null) {
+        AlertDialog(
+            onDismissRequest = onSubmitted,
+            title = { Text("运动完成") },
+            text = {
+                Column {
+                    TrainingResultSummary(result)
+                    Text(
+                        text = "当前设备已使用摄像头兼容模式，没有生成录像，" +
+                            "因此本次成绩仅在本机显示，不会上传。",
+                        color = Color(0xFF92400E),
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onSubmitted) {
+                    Text("完成")
+                }
+            },
+        )
+        return
+    }
     val viewModel: SubmissionViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
-        key = "submission-${result.videoFile.name}",
+        key = "submission-${videoFile.name}",
         factory = SubmissionViewModel.Factory(repository),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -637,16 +703,7 @@ private fun ResultSubmissionDialog(
         },
         text = {
             Column {
-                Text(
-                    text = "${result.sport.name}  ${result.score} ${result.sport.scoreUnit}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "运动时长：${formatDuration(result.durationSeconds)}" +
-                        if (result.isFreeMode) "（自由运动）" else "",
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                TrainingResultSummary(result)
 
                 if (state !is SubmissionUiState.Success) {
                     OutlinedTextField(
@@ -712,7 +769,39 @@ private fun ResultSubmissionDialog(
 }
 
 @Composable
-private fun CameraPermissionScreen(
+private fun TrainingResultSummary(result: TrainingResult) {
+    Text(
+        text = "${result.sport.name}  ${result.score} ${result.sport.scoreUnit}",
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+    )
+    Text(
+        text = "运动时长：${formatDuration(result.durationSeconds)}" +
+            if (result.isFreeMode) "（自由运动）" else "",
+        modifier = Modifier.padding(top = 8.dp),
+    )
+    result.fruitCutStats?.let { stats ->
+        Text(
+            text = "左手 ${stats.leftHandHits}  右手 ${stats.rightHandHits}" +
+                "  最高连击 ${stats.maxCombo}",
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        Text(
+            text = "横向 ${stats.horizontalSwipes}  竖向 ${stats.verticalSwipes}" +
+                "  斜向 ${stats.diagonalSwipes}",
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    result.rhythmDanceStats?.let { stats ->
+        Text(
+            text = "命中 ${stats.hits}  漏掉 ${stats.misses}  最高连击 ${stats.maxCombo}",
+            modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
+@Composable
+internal fun CameraPermissionScreen(
     onBack: () -> Unit,
     onRequestPermission: () -> Unit,
     modifier: Modifier = Modifier,
@@ -745,7 +834,7 @@ private fun CameraPermissionScreen(
 }
 
 @Composable
-private fun TrainingHeader(
+internal fun TrainingHeader(
     title: String,
     timerLabel: String,
     timerValue: String,
@@ -807,7 +896,7 @@ private fun TrainingMetric(label: String, value: String) {
 }
 
 @Composable
-private fun PreparationOverlay(
+internal fun PreparationOverlay(
     ready: Boolean,
     countdown: Int?,
     modifier: Modifier = Modifier,
@@ -847,7 +936,7 @@ private fun PreparationOverlay(
 }
 
 @Composable
-private fun MessagePanel(
+internal fun MessagePanel(
     title: String,
     message: String,
     modifier: Modifier = Modifier,
@@ -878,7 +967,7 @@ private fun MessagePanel(
 }
 
 @Composable
-private fun PoseSkeletonOverlay(points: Map<Int, NormalizedPosePoint>) {
+internal fun PoseSkeletonOverlay(points: Map<Int, NormalizedPosePoint>) {
     val connections = remember {
         listOf(
             PoseLandmark.LEFT_SHOULDER to PoseLandmark.RIGHT_SHOULDER,
@@ -1100,7 +1189,7 @@ private fun calculateJumpRopeMetrics(
     )
 }
 
-private fun bindTrainingCamera(
+internal fun bindTrainingCamera(
     context: Context,
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
     previewView: PreviewView,
@@ -1108,15 +1197,19 @@ private fun bindTrainingCamera(
     poseDetector: PoseDetector,
     pointsState: MutableState<Map<Int, NormalizedPosePoint>>,
     videoCapture: VideoCapture<Recorder>,
-    onBound: () -> Unit,
+    onBound: (recordingSupported: Boolean) -> Unit,
     onError: (String) -> Unit,
 ) {
     val providerFuture = ProcessCameraProvider.getInstance(context)
     val detectBusy = AtomicBoolean(false)
     providerFuture.addListener(
         {
+            val provider = runCatching { providerFuture.get() }.getOrElse { error ->
+                Log.e("TrainingCamera", "Unable to obtain camera provider", error)
+                onError("无法连接摄像头，请关闭其他使用摄像头的应用后重试")
+                return@addListener
+            }
             runCatching {
-                val provider = providerFuture.get()
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
@@ -1165,20 +1258,34 @@ private fun bindTrainingCamera(
                     }
                 }
                 provider.unbindAll()
-                provider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_FRONT_CAMERA,
-                    preview,
-                    analysis,
-                    videoCapture,
-                )
-                onBound()
+                try {
+                    provider.bindToLifecycle(
+                        lifecycleOwner,
+                        CameraSelector.DEFAULT_FRONT_CAMERA,
+                        preview,
+                        analysis,
+                        videoCapture,
+                    )
+                    onBound(true)
+                } catch (recordingError: Exception) {
+                    Log.w(
+                        "TrainingCamera",
+                        "Preview, analysis and recording are not supported together; " +
+                            "falling back to preview and analysis",
+                        recordingError,
+                    )
+                    provider.unbindAll()
+                    provider.bindToLifecycle(
+                        lifecycleOwner,
+                        CameraSelector.DEFAULT_FRONT_CAMERA,
+                        preview,
+                        analysis,
+                    )
+                    onBound(false)
+                }
             }.onFailure { error ->
                 Log.e("TrainingCamera", "Unable to bind camera use cases", error)
-                onError(
-                    error.message
-                        ?: "当前设备不支持预览、识别和录像同时运行，请更换设备后重试",
-                )
+                onError("摄像头启动失败，请关闭其他使用摄像头的应用后重试")
             }
         },
         ContextCompat.getMainExecutor(context),

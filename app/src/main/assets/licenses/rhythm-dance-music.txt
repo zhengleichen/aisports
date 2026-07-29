@@ -1,0 +1,6 @@
+Track: Extended
+Pack: Free Rhythm Game Music Pack 2
+Author: syncopika
+Source: https://opengameart.org/content/free-rhythm-game-music-pack-2
+License: CC0 1.0 Universal
+BPM: 120
