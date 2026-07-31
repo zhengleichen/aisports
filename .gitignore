@@ -1,6 +1,7 @@
 *.iml
 .gradle
 /.gradle-home/
+/.android-home/
 /.kotlin/
 /android-sdk/
 /local.properties
