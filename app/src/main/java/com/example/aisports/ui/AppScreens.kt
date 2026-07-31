@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aisports.R
+import com.example.aisports.data.LeaderboardItemDto
 import com.example.aisports.data.MobileSportsRepository
 import com.example.aisports.data.SelectedStudent
 import com.example.aisports.model.LeaderboardDurations
@@ -82,6 +84,9 @@ import com.example.aisports.model.SportDefinition
 import com.example.aisports.model.SportType
 import com.example.aisports.model.TrainingMode
 import com.example.aisports.model.formatDuration
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 private val AppBackground = Color(0xFFF3F7FC)
 private val BrandBlue = Color(0xFF087FF5)
@@ -95,6 +100,7 @@ fun HomeScreen(
     onSportClick: (SportDefinition) -> Unit,
     selectedStudent: SelectedStudent?,
     onSelectStudent: () -> Unit,
+    onOpenWeeklyStars: () -> Unit,
     onOpenSystemConfig: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -116,7 +122,7 @@ fun HomeScreen(
         val window = (view.context as Activity).window
         val insetsController = WindowCompat.getInsetsController(window, view)
         val previousLightStatusBars = insetsController.isAppearanceLightStatusBars
-        insetsController.isAppearanceLightStatusBars = false
+        insetsController.isAppearanceLightStatusBars = true
         onDispose {
             insetsController.isAppearanceLightStatusBars = previousLightStatusBars
         }
@@ -124,7 +130,7 @@ fun HomeScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color(0xFF0B72F6),
+        containerColor = Color(0xFFD9EFFF),
     ) { padding ->
         Box(
             modifier = Modifier
@@ -133,9 +139,9 @@ fun HomeScreen(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFF73B3FD),
-                            Color(0xFFC5DDF9),
-                            Color(0xFFDCEFFC),
+                            Color(0xFFD9EFFF),
+                            Color(0xFFF7FAFC),
+                            Color(0xFFE8FBF4),
                         ),
                     ),
                 ),
@@ -145,14 +151,14 @@ fun HomeScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
             ) {
-                ReferenceHero(
+                PixelPerfectHome(
                     selectedStudent = selectedStudent,
                     onSelectStudent = onSelectStudent,
+                    onOpenWeeklyStars = onOpenWeeklyStars,
                     onTitleTap = ::handleTitleTap,
+                    onSportClick = onSportClick,
                 )
-                ReferenceBasicSection(onSportClick = onSportClick)
-                Spacer(modifier = Modifier.height(7.dp))
-                ReferenceGameSection(onSportClick = onSportClick)
+                Spacer(modifier = Modifier.height(160.dp))
                 ReferenceBroadcastSection(onSportClick = onSportClick)
                 Spacer(modifier = Modifier.height(18.dp))
             }
@@ -161,105 +167,139 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ReferenceHero(
+private fun PixelPerfectHome(
     selectedStudent: SelectedStudent?,
     onSelectStudent: () -> Unit,
+    onOpenWeeklyStars: () -> Unit,
     onTitleTap: () -> Unit,
+    onSportClick: (SportDefinition) -> Unit,
 ) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1038f / 253f),
+            .aspectRatio(1086f / 1449f),
     ) {
         Image(
-            painter = painterResource(R.drawable.home_reference_hero),
+            painter = painterResource(R.drawable.home_reference_v2),
             contentDescription = selectedStudent?.let { student ->
-                "\u8FD0\u52A8\u8BAD\u7EC3\uFF0C" + student.studentName
-            } ?: "\u8FD0\u52A8\u8BAD\u7EC3",
+                "\u4F53\u611F\u8FD0\u52A8\uFF0C" + student.studentName
+            } ?: "\u4F53\u611F\u8FD0\u52A8",
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.matchParentSize(),
         )
-        val unit = maxWidth / 1038f
+        val unit = maxWidth / 1086f
+        val studentName = selectedStudent?.studentName ?: "\u8BF7\u9009\u62E9"
+        val studentClass = selectedStudent?.let { student ->
+            listOf(student.gradeName, student.className)
+                .filter(String::isNotBlank)
+                .joinToString(" ")
+                .ifBlank { student.studentNo }
+        } ?: "\u70B9\u51FB\u9009\u62E9\u5B66\u751F"
+        Box(
+            modifier = Modifier
+                .offset(x = unit * 671f, y = unit * 67f)
+                .size(width = unit * 168f, height = unit * 99f)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFFAFAFA), Color(0xFFF7F8F8)),
+                    ),
+                ),
+        ) {
+            Column(
+                modifier = Modifier.padding(start = unit * 15f, top = unit * 7f),
+            ) {
+                Text(
+                    text = studentName,
+                    color = Color(0xFF0A1F36),
+                    fontSize = (unit.value * 25f).sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(unit * 145f),
+                )
+                Text(
+                    text = studentClass,
+                    color = Color(0xFF596274),
+                    fontSize = (unit.value * 17f).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = unit * 4f)
+                        .width(unit * 145f),
+                )
+            }
+        }
         ReferenceHotspot(
             modifier = Modifier
-                .offset(x = unit * 295f, y = unit * 30f)
-                .size(width = unit * 460f, height = unit * 185f),
+                .offset(x = unit * 137f, y = unit * 54f)
+                .size(width = unit * 304f, height = unit * 104f),
             onClick = onTitleTap,
         )
         ReferenceHotspot(
             modifier = Modifier
-                .offset(x = unit * 895f, y = unit * 68f)
-                .size(width = unit * 143f, height = unit * 76f),
+                .offset(x = unit * 530f, y = unit * 53f)
+                .size(width = unit * 313f, height = unit * 127f),
             onClick = onSelectStudent,
         )
-
-    }
-}
-
-@Composable
-private fun ReferenceBasicSection(
-    onSportClick: (SportDefinition) -> Unit,
-) {
-    ReferenceSection(
-        imageRes = R.drawable.home_reference_basic,
-        imageWidth = 934f,
-        imageHeight = 445f,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 34.dp),
-    ) { unit ->
+        ReferenceHotspot(
+            modifier = Modifier
+                .offset(x = unit * 843f, y = unit * 53f)
+                .size(width = unit * 194f, height = unit * 127f),
+            onClick = onOpenWeeklyStars,
+        )
         SportCatalog.find("squat")?.let { sport ->
             ReferenceHotspot(
                 modifier = Modifier
-                    .offset(x = unit * 34f, y = unit * 101f)
-                    .size(width = unit * 271f, height = unit * 324f),
+                    .offset(x = unit * 62f, y = unit * 288f)
+                    .size(width = unit * 305f, height = unit * 394f),
                 onClick = { onSportClick(sport) },
             )
         }
         SportCatalog.find("jump_rope")?.let { sport ->
             ReferenceHotspot(
                 modifier = Modifier
-                    .offset(x = unit * 330f, y = unit * 101f)
-                    .size(width = unit * 277f, height = unit * 324f),
+                    .offset(x = unit * 393f, y = unit * 288f)
+                    .size(width = unit * 302f, height = unit * 394f),
                 onClick = { onSportClick(sport) },
             )
         }
         SportCatalog.find("jumping_jack")?.let { sport ->
             ReferenceHotspot(
                 modifier = Modifier
-                    .offset(x = unit * 634f, y = unit * 101f)
-                    .size(width = unit * 272f, height = unit * 324f),
+                    .offset(x = unit * 716f, y = unit * 288f)
+                    .size(width = unit * 305f, height = unit * 394f),
                 onClick = { onSportClick(sport) },
             )
         }
-    }
-}
-
-@Composable
-private fun ReferenceGameSection(
-    onSportClick: (SportDefinition) -> Unit,
-) {
-    ReferenceSection(
-        imageRes = R.drawable.home_reference_game,
-        imageWidth = 934f,
-        imageHeight = 388f,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 34.dp),
-    ) { unit ->
         SportCatalog.find("fruit_cut")?.let { sport ->
             ReferenceHotspot(
                 modifier = Modifier
-                    .offset(x = unit * 37f, y = unit * 87f)
-                    .size(width = unit * 424f, height = unit * 280f),
+                    .offset(x = unit * 62f, y = unit * 792f)
+                    .size(width = unit * 472f, height = unit * 302f),
                 onClick = { onSportClick(sport) },
             )
         }
         SportCatalog.find("rhythm_dance")?.let { sport ->
             ReferenceHotspot(
                 modifier = Modifier
-                    .offset(x = unit * 478f, y = unit * 87f)
-                    .size(width = unit * 424f, height = unit * 280f),
+                    .offset(x = unit * 552f, y = unit * 792f)
+                    .size(width = unit * 468f, height = unit * 302f),
+                onClick = { onSportClick(sport) },
+            )
+        }
+        SportCatalog.find("boxing")?.let { sport ->
+            ReferenceHotspot(
+                modifier = Modifier
+                    .offset(x = unit * 62f, y = unit * 1107f)
+                    .size(width = unit * 472f, height = unit * 287f),
+                onClick = { onSportClick(sport) },
+            )
+        }
+        SportCatalog.find("space_dodge")?.let { sport ->
+            ReferenceHotspot(
+                modifier = Modifier
+                    .offset(x = unit * 552f, y = unit * 1107f)
+                    .size(width = unit * 468f, height = unit * 287f),
                 onClick = { onSportClick(sport) },
             )
         }
@@ -451,6 +491,202 @@ fun SportIntroScreen(
     }
 }
 
+private data class WeeklyStarEntry(
+    val sport: SportDefinition,
+    val result: LeaderboardItemDto,
+)
+
+@Composable
+fun WeeklyStarsScreen(
+    repository: MobileSportsRepository,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var allFailed by remember { mutableStateOf(false) }
+    var stars by remember { mutableStateOf<List<WeeklyStarEntry>>(emptyList()) }
+
+    LaunchedEffect(repository, refreshKey) {
+        loading = true
+        val sports = SportCatalog.items.filter(SportDefinition::implemented)
+        val results = coroutineScope {
+            sports.map { sport ->
+                async {
+                    sport to runCatching {
+                        repository.getLeaderboard(
+                            sportCode = sport.code,
+                            period = LeaderboardPeriod.WEEK,
+                            durationSeconds = null,
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+        stars = results.mapNotNull { (sport, result) ->
+            result.getOrNull()?.firstOrNull()?.let { item ->
+                WeeklyStarEntry(sport = sport, result = item)
+            }
+        }
+        allFailed = results.isNotEmpty() && results.all { (_, result) -> result.isFailure }
+        loading = false
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = Color(0xFFF4F9FF),
+        topBar = {
+            SimpleTopBar(
+                title = "\u6BCF\u5468\u8FD0\u52A8\u4E4B\u661F",
+                onBack = onBack,
+            )
+        },
+    ) { padding ->
+        when {
+            loading -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = BrandBlue)
+            }
+
+            allFailed -> StatusPanel(
+                title = "\u52A0\u8F7D\u5931\u8D25",
+                message = "\u6682\u65F6\u65E0\u6CD5\u83B7\u53D6\u672C\u5468\u8FD0\u52A8\u4E4B\u661F",
+                buttonText = "\u91CD\u65B0\u52A0\u8F7D",
+                onButtonClick = { refreshKey += 1 },
+                modifier = Modifier.padding(padding),
+            )
+
+            stars.isEmpty() -> StatusPanel(
+                title = "\u672C\u5468\u6682\u65E0\u8FD0\u52A8\u4E4B\u661F",
+                message = "\u5B8C\u6210\u8FD0\u52A8\u540E\uFF0C\u5404\u9879\u76EE\u7B2C\u4E00\u540D\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC",
+                buttonText = "\u5237\u65B0",
+                onButtonClick = { refreshKey += 1 },
+                modifier = Modifier.padding(padding),
+            )
+
+            else -> LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFEAF5FF), Color(0xFFF8FBFF)),
+                        ),
+                    ),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7DB)),
+                        shape = RoundedCornerShape(20.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .background(Color(0xFFFFBD3D), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "\u2605",
+                                    color = Color.White,
+                                    fontSize = 30.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Column(modifier = Modifier.padding(start = 14.dp)) {
+                                Text(
+                                    text = "\u6BCF\u5468\u8FD0\u52A8\u4E4B\u661F",
+                                    color = DarkText,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 22.sp,
+                                )
+                                Text(
+                                    text = "\u5404\u9879\u8FD0\u52A8\u672C\u5468\u6700\u4F73\u6210\u7EE9",
+                                    color = MutedText,
+                                    modifier = Modifier.padding(top = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                items(stars, key = { it.sport.code }) { star ->
+                    WeeklyStarCard(star)
+                }
+                item { Spacer(modifier = Modifier.height(12.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyStarCard(star: WeeklyStarEntry) {
+    val score = if (star.result.scoreValue % 1.0 == 0.0) {
+        star.result.scoreValue.toInt().toString()
+    } else {
+        star.result.scoreValue.toString()
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(Color(0xFFFFE6A1), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "1",
+                    color = Color(0xFF9A6200),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 14.dp),
+            ) {
+                Text(
+                    text = star.result.studentName,
+                    color = DarkText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                )
+                Text(
+                    text = star.sport.name,
+                    color = BrandBlue,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Text(
+                text = score + " " + star.result.scoreUnit,
+                color = ActiveOrange,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+            )
+        }
+    }
+}
+
 @Composable
 fun LeaderboardScreen(
     sport: SportDefinition,
@@ -628,9 +864,10 @@ private fun StatusPanel(
     message: String,
     buttonText: String,
     onButtonClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -658,6 +895,8 @@ fun PlaceholderTrainingScreen(
     when (sport.type) {
         SportType.FRUIT_CUT -> FruitCutPrototype(onBack = onBack, modifier = modifier)
         SportType.RHYTHM_DANCE -> Unit
+        SportType.BOXING -> Unit
+        SportType.SPACE_DODGE -> Unit
         SportType.BROADCAST_EXERCISE ->
             BroadcastPrototype(onBack = onBack, modifier = modifier)
         SportType.BASIC_ACTION -> Unit

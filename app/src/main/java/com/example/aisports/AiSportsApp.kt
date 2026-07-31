@@ -2,6 +2,7 @@ package com.example.aisports
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -19,20 +20,24 @@ import com.example.aisports.model.SportCatalog
 import com.example.aisports.model.SportType
 import com.example.aisports.model.TrainingMode
 import com.example.aisports.ui.BasicTrainingScreen
+import com.example.aisports.ui.BoxingTrainingScreen
 import com.example.aisports.ui.FruitCutTrainingScreen
 import com.example.aisports.ui.HomeScreen
 import com.example.aisports.ui.LeaderboardScreen
 import com.example.aisports.ui.LocalSelectedStudent
 import com.example.aisports.ui.PlaceholderTrainingScreen
 import com.example.aisports.ui.RhythmDanceTrainingScreen
+import com.example.aisports.ui.SpaceDodgeTrainingScreen
 import com.example.aisports.ui.SportIntroScreen
 import com.example.aisports.ui.StudentSelectionScreen
 import com.example.aisports.ui.SystemConfigScreen
+import com.example.aisports.ui.WeeklyStarsScreen
 
 private object Routes {
     const val HOME = "home"
     const val SYSTEM_CONFIG = "system-config"
     const val STUDENT_SELECTION = "student-selection"
+    const val WEEKLY_STARS = "weekly-stars"
     const val INTRO = "intro/{sportCode}"
     const val LEADERBOARD = "leaderboard/{sportCode}"
     const val TRAINING =
@@ -59,6 +64,33 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
     }
     val studentSelection by studentSelectionStore.state.collectAsStateWithLifecycle()
 
+    LaunchedEffect(
+        studentSelection.schoolCode,
+        studentSelection.selectedStudent?.studentNo,
+    ) {
+        val selected = studentSelection.selectedStudent
+        if (
+            selected != null &&
+            selected.className.isBlank() &&
+            selected.gradeName.isBlank() &&
+            studentSelection.schoolCode.isNotBlank()
+        ) {
+            runCatching {
+                repository.getStudents(studentSelection.schoolCode)
+            }.getOrNull()
+                ?.items
+                ?.firstOrNull { student -> student.studentNo == selected.studentNo }
+                ?.let { student ->
+                    studentSelectionStore.selectStudent(
+                        selected.copy(
+                            className = student.className,
+                            gradeName = student.gradeName.orEmpty(),
+                        ),
+                    )
+                }
+        }
+    }
+
     CompositionLocalProvider(
         LocalSelectedStudent provides studentSelection.selectedStudent,
     ) {
@@ -75,6 +107,7 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                     onSportClick = { navController.navigate(Routes.intro(it.code)) },
                     selectedStudent = studentSelection.selectedStudent,
                     onSelectStudent = { navController.navigate(Routes.STUDENT_SELECTION) },
+                    onOpenWeeklyStars = { navController.navigate(Routes.WEEKLY_STARS) },
                     onOpenSystemConfig = { navController.navigate(Routes.SYSTEM_CONFIG) },
                 )
             }
@@ -109,6 +142,15 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                     },
                 )
             }
+        composable(
+            route = Routes.WEEKLY_STARS,
+            deepLinks = listOf(navDeepLink { uriPattern = "aisports://weekly-stars" }),
+        ) {
+            WeeklyStarsScreen(
+                repository = repository,
+                onBack = { navController.popBackStack() },
+            )
+        }
         composable(
             route = Routes.INTRO,
             arguments = listOf(navArgument("sportCode") { type = NavType.StringType }),
@@ -185,6 +227,20 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                         onSubmitted = { navController.popBackStack() },
                     )
                     SportType.RHYTHM_DANCE -> RhythmDanceTrainingScreen(
+                        sport = sport,
+                        mode = mode,
+                        repository = repository,
+                        onBack = { navController.popBackStack() },
+                        onSubmitted = { navController.popBackStack() },
+                    )
+                    SportType.BOXING -> BoxingTrainingScreen(
+                        sport = sport,
+                        mode = mode,
+                        repository = repository,
+                        onBack = { navController.popBackStack() },
+                        onSubmitted = { navController.popBackStack() },
+                    )
+                    SportType.SPACE_DODGE -> SpaceDodgeTrainingScreen(
                         sport = sport,
                         mode = mode,
                         repository = repository,

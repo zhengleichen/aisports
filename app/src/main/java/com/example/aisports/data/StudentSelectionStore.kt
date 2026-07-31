@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 data class SelectedStudent(
     val studentNo: String,
     val studentName: String,
+    val className: String = "",
+    val gradeName: String = "",
 )
 
 data class StudentSelectionState(
@@ -33,6 +35,8 @@ class StudentSelectionStore(context: Context) {
             if (schoolChanged) {
                 remove(KEY_STUDENT_NO)
                 remove(KEY_STUDENT_NAME)
+                remove(KEY_CLASS_NAME)
+                remove(KEY_GRADE_NAME)
             }
         }.apply()
         _state.value = StudentSelectionState(
@@ -45,12 +49,16 @@ class StudentSelectionStore(context: Context) {
         val normalized = student.copy(
             studentNo = student.studentNo.trim(),
             studentName = student.studentName.trim(),
+            className = student.className.trim(),
+            gradeName = student.gradeName.trim(),
         )
         require(normalized.studentNo.isNotEmpty()) { "学生学号不能为空" }
         require(normalized.studentName.isNotEmpty()) { "学生姓名不能为空" }
         preferences.edit()
             .putString(KEY_STUDENT_NO, normalized.studentNo)
             .putString(KEY_STUDENT_NAME, normalized.studentName)
+            .putString(KEY_CLASS_NAME, normalized.className)
+            .putString(KEY_GRADE_NAME, normalized.gradeName)
             .apply()
         _state.value = _state.value.copy(selectedStudent = normalized)
     }
@@ -59,6 +67,8 @@ class StudentSelectionStore(context: Context) {
         preferences.edit()
             .remove(KEY_STUDENT_NO)
             .remove(KEY_STUDENT_NAME)
+            .remove(KEY_CLASS_NAME)
+            .remove(KEY_GRADE_NAME)
             .apply()
         _state.value = _state.value.copy(selectedStudent = null)
     }
@@ -67,8 +77,15 @@ class StudentSelectionStore(context: Context) {
         val schoolCode = preferences.getString(KEY_SCHOOL_CODE, "").orEmpty().trim()
         val studentNo = preferences.getString(KEY_STUDENT_NO, "").orEmpty().trim()
         val studentName = preferences.getString(KEY_STUDENT_NAME, "").orEmpty().trim()
+        val className = preferences.getString(KEY_CLASS_NAME, "").orEmpty().trim()
+        val gradeName = preferences.getString(KEY_GRADE_NAME, "").orEmpty().trim()
         val student = if (studentNo.isNotEmpty() && studentName.isNotEmpty()) {
-            SelectedStudent(studentNo = studentNo, studentName = studentName)
+            SelectedStudent(
+                studentNo = studentNo,
+                studentName = studentName,
+                className = className,
+                gradeName = gradeName,
+            )
         } else {
             null
         }
@@ -80,5 +97,7 @@ class StudentSelectionStore(context: Context) {
         const val KEY_SCHOOL_CODE = "school_code"
         const val KEY_STUDENT_NO = "student_no"
         const val KEY_STUDENT_NAME = "student_name"
+        const val KEY_CLASS_NAME = "class_name"
+        const val KEY_GRADE_NAME = "grade_name"
     }
 }

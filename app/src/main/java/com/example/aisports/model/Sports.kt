@@ -12,6 +12,8 @@ enum class SportType {
     BASIC_ACTION,
     FRUIT_CUT,
     RHYTHM_DANCE,
+    BOXING,
+    SPACE_DODGE,
     BROADCAST_EXERCISE,
 }
 
@@ -76,6 +78,26 @@ object SportCatalog {
             scoreUnit = "分",
             summary = "跟随音乐踩踏板、抬膝和跳跃的全身体感游戏",
             introduction = "保持全身位于画面中央。左脚动作看左侧音符，右脚动作看右侧音符；双脚并拢、分开和跳跃看中间音符。音符出现后按顺序完成动作，系统会记录命中、漏掉和最高连击。",
+            implemented = true,
+        ),
+        SportDefinition(
+            code = "boxing",
+            name = "\u52A8\u611F\u62F3\u51FB",
+            category = SportCategory.GAME,
+            type = SportType.BOXING,
+            scoreUnit = "\u5206",
+            summary = "\u901A\u8FC7\u51FA\u62F3\u3001\u683C\u6321\u548C\u4E0B\u8E72\u5B8C\u6210\u4F53\u611F\u6311\u6218",
+            introduction = "\u4FDD\u6301\u5168\u8EAB\u8FDB\u5165\u753B\u9762\uFF0C\u6839\u636E\u63D0\u793A\u5B8C\u6210\u5DE6\u53F3\u51FA\u62F3\u3001\u683C\u6321\u4E0E\u4E0B\u8E72\u52A8\u4F5C\u3002",
+            implemented = true,
+        ),
+        SportDefinition(
+            code = "space_dodge",
+            name = "\u592A\u7A7A\u95EA\u907F",
+            category = SportCategory.GAME,
+            type = SportType.SPACE_DODGE,
+            scoreUnit = "\u5206",
+            summary = "\u901A\u8FC7\u5DE6\u53F3\u95EA\u907F\u3001\u4E0B\u8E72\u548C\u8DF3\u8DC3\u907F\u5F00\u969C\u788D",
+            introduction = "\u4FDD\u6301\u5168\u8EAB\u8FDB\u5165\u753B\u9762\uFF0C\u6839\u636E\u592A\u7A7A\u969C\u788D\u7269\u7684\u4F4D\u7F6E\u5B8C\u6210\u95EA\u907F\u3001\u4E0B\u8E72\u6216\u8DF3\u8DC3\u3002",
             implemented = true,
         ),
         SportDefinition(

@@ -285,7 +285,12 @@ fun StudentSelectionScreen(
                                 selected = student.studentNo == selectedStudent?.studentNo,
                                 onClick = {
                                     onSelectStudent(
-                                        SelectedStudent(student.studentNo, student.studentName),
+                                        SelectedStudent(
+                                            studentNo = student.studentNo,
+                                            studentName = student.studentName,
+                                            className = student.className,
+                                            gradeName = student.gradeName.orEmpty(),
+                                        ),
                                     )
                                 },
                             )

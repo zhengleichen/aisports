@@ -22,6 +22,8 @@ class SportsModelTest {
                 "jumping_jack",
                 "fruit_cut",
                 "rhythm_dance",
+                "boxing",
+                "space_dodge",
                 "broadcast_exercise_8",
             ),
             SportCatalog.items.map { it.code },
