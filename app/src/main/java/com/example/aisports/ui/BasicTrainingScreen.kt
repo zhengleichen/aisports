@@ -710,7 +710,9 @@ internal fun ResultSubmissionDialog(
         factory = SubmissionViewModel.Factory(repository),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var studentNo by remember { mutableStateOf("") }
+    val selectedStudent = LocalSelectedStudent.current
+    var manualStudentNo by remember(videoFile.name) { mutableStateOf("") }
+    val submissionStudentNo = selectedStudent?.studentNo ?: manualStudentNo
     val working = state is SubmissionUiState.Working
 
     AlertDialog(
@@ -724,17 +726,31 @@ internal fun ResultSubmissionDialog(
             Column {
                 TrainingResultSummary(result)
 
-                if (state !is SubmissionUiState.Success) {
+                if (state !is SubmissionUiState.Success && selectedStudent != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 18.dp)
+                            .background(Color(0xFFE9F0FF), RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                    ) {
+                        Text("当前学生", color = Color(0xFF65748B))
+                        Text(
+                            text = "${selectedStudent.studentName}（${selectedStudent.studentNo}）",
+                            color = Color(0xFF246BFD),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                } else if (state !is SubmissionUiState.Success) {
                     OutlinedTextField(
-                        value = studentNo,
-                        onValueChange = { studentNo = it },
+                        value = manualStudentNo,
+                        onValueChange = { manualStudentNo = it },
                         enabled = !working,
                         singleLine = true,
                         label = { Text("学生学号") },
-                        placeholder = { Text("提交本次成绩前输入") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 18.dp),
+                        placeholder = { Text("尚未选择学生，请输入学号") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
                     )
                 }
 
@@ -771,22 +787,22 @@ internal fun ResultSubmissionDialog(
             } else if (showTwoButtons) {
                 Column {
                     TextButton(
-                        onClick = { viewModel.submit(result, studentNo) },
-                        enabled = studentNo.trim().isNotEmpty() && !working,
+                        onClick = { viewModel.submit(result, submissionStudentNo) },
+                        enabled = submissionStudentNo.trim().isNotEmpty() && !working,
                     ) {
                         Text(if (state is SubmissionUiState.Failed) "重试上传视频+成绩" else "提交成绩和视频")
                     }
                     TextButton(
-                        onClick = { viewModel.submitScoreOnly(result, studentNo) },
-                        enabled = studentNo.trim().isNotEmpty() && !working,
+                        onClick = { viewModel.submitScoreOnly(result, submissionStudentNo) },
+                        enabled = submissionStudentNo.trim().isNotEmpty() && !working,
                     ) {
                         Text("仅提交成绩")
                     }
                 }
             } else {
                 TextButton(
-                    onClick = { viewModel.submit(result, studentNo) },
-                    enabled = studentNo.trim().isNotEmpty() && !working,
+                    onClick = { viewModel.submit(result, submissionStudentNo) },
+                    enabled = submissionStudentNo.trim().isNotEmpty() && !working,
                 ) {
                     Text(if (state is SubmissionUiState.Failed) "重试上传" else "确认上传")
                 }

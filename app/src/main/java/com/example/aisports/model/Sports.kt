@@ -109,6 +109,8 @@ data class TrainingResult(
     val videoFile: File?,
     val fruitCutStats: FruitCutResultStats? = null,
     val rhythmDanceStats: RhythmDanceResultStats? = null,
+    val boxingStats: BoxingResultStats? = null,
+    val spaceDodgeStats: SpaceDodgeResultStats? = null,
 )
 
 data class FruitCutResultStats(
@@ -123,6 +125,26 @@ data class FruitCutResultStats(
 data class RhythmDanceResultStats(
     val hits: Int,
     val misses: Int,
+    val maxCombo: Int,
+)
+
+data class BoxingResultStats(
+    val hits: Int,
+    val misses: Int,
+    val leftPunches: Int,
+    val rightPunches: Int,
+    val guards: Int,
+    val ducks: Int,
+    val maxCombo: Int,
+)
+
+data class SpaceDodgeResultStats(
+    val hits: Int,
+    val misses: Int,
+    val leftDodges: Int,
+    val rightDodges: Int,
+    val ducks: Int,
+    val jumps: Int,
     val maxCombo: Int,
 )
 

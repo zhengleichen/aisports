@@ -80,6 +80,27 @@ data class LeaderboardResponse(
 )
 
 @Serializable
+data class StudentListItemDto(
+    val id: Long,
+    val studentNo: String,
+    val studentName: String,
+    val gender: String? = null,
+    val classId: Long? = null,
+    val className: String = "",
+    val gradeName: String? = null,
+)
+
+@Serializable
+data class StudentListResponse(
+    val success: Boolean,
+    val schoolCode: String = "",
+    val schoolName: String = "",
+    val total: Int = 0,
+    val items: List<StudentListItemDto> = emptyList(),
+    val message: String? = null,
+)
+
+@Serializable
 internal data class ApiErrorResponse(
     val success: Boolean = false,
     val message: String = "请求失败，请稍后重试",
@@ -103,4 +124,9 @@ interface MobileApi {
         @Query("durationSeconds") durationSeconds: Int?,
         @Query("limit") limit: Int = 20,
     ): Response<LeaderboardResponse>
+
+    @GET("api/mobile/students")
+    suspend fun getStudents(
+        @Query("schoolCode") schoolCode: String,
+    ): Response<StudentListResponse>
 }

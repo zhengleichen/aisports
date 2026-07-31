@@ -220,6 +220,49 @@ class MobileSportsRepositoryTest {
     }
 
     @Test
+    fun studentDirectoryUsesTrimmedSchoolCodeAndParsesStudents() = runTest {
+        server.enqueue(
+            jsonResponse(
+                """
+                {
+                  "success": true,
+                  "schoolCode": "SCH001",
+                  "schoolName": "示范学校",
+                  "total": 1,
+                  "items": [{
+                    "id": 7,
+                    "studentNo": "S2026007",
+                    "studentName": "李同学",
+                    "gender": "女",
+                    "classId": 3,
+                    "className": "一班",
+                    "gradeName": "三年级"
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val response = repository.getStudents("  SCH001  ")
+
+        val request = server.takeRequest()
+        assertEquals("/api/mobile/students", request.requestUrl?.encodedPath)
+        assertEquals("SCH001", request.requestUrl?.queryParameter("schoolCode"))
+        assertEquals("示范学校", response.schoolName)
+        assertEquals("S2026007", response.items.single().studentNo)
+        assertEquals("李同学", response.items.single().studentName)
+    }
+
+    @Test
+    fun blankSchoolCodeIsRejectedBeforeRequest() = runTest {
+        val error = runCatching { repository.getStudents("   ") }.exceptionOrNull()
+
+        assertTrue(error is MobileApiException)
+        assertEquals("请先配置学校编号", error?.message)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun backendChineseErrorMessageIsPreserved() = runTest {
         server.enqueue(
             jsonResponse(

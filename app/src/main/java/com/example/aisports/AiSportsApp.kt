@@ -1,15 +1,20 @@
 package com.example.aisports
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.navigation.navDeepLink
 import com.example.aisports.data.DefaultMobileSportsRepository
+import com.example.aisports.data.StudentSelectionStore
 import com.example.aisports.model.SportCatalog
 import com.example.aisports.model.SportType
 import com.example.aisports.model.TrainingMode
@@ -17,12 +22,17 @@ import com.example.aisports.ui.BasicTrainingScreen
 import com.example.aisports.ui.FruitCutTrainingScreen
 import com.example.aisports.ui.HomeScreen
 import com.example.aisports.ui.LeaderboardScreen
+import com.example.aisports.ui.LocalSelectedStudent
 import com.example.aisports.ui.PlaceholderTrainingScreen
 import com.example.aisports.ui.RhythmDanceTrainingScreen
 import com.example.aisports.ui.SportIntroScreen
+import com.example.aisports.ui.StudentSelectionScreen
+import com.example.aisports.ui.SystemConfigScreen
 
 private object Routes {
     const val HOME = "home"
+    const val SYSTEM_CONFIG = "system-config"
+    const val STUDENT_SELECTION = "student-selection"
     const val INTRO = "intro/{sportCode}"
     const val LEADERBOARD = "leaderboard/{sportCode}"
     const val TRAINING =
@@ -44,20 +54,65 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
     val repository = remember(context) {
         DefaultMobileSportsRepository.create(context.applicationContext)
     }
+    val studentSelectionStore = remember(context) {
+        StudentSelectionStore(context.applicationContext)
+    }
+    val studentSelection by studentSelectionStore.state.collectAsStateWithLifecycle()
 
-    NavHost(
-        navController = navController,
-        startDestination = Routes.HOME,
-        modifier = modifier,
+    CompositionLocalProvider(
+        LocalSelectedStudent provides studentSelection.selectedStudent,
     ) {
-        composable(Routes.HOME) {
-            HomeScreen(
-                onSportClick = { navController.navigate(Routes.intro(it.code)) },
-            )
-        }
+        NavHost(
+            navController = navController,
+            startDestination = Routes.HOME,
+            modifier = modifier,
+        ) {
+            composable(
+                Routes.HOME,
+                deepLinks = listOf(navDeepLink { uriPattern = "aisports://home" }),
+            ) {
+                HomeScreen(
+                    onSportClick = { navController.navigate(Routes.intro(it.code)) },
+                    selectedStudent = studentSelection.selectedStudent,
+                    onSelectStudent = { navController.navigate(Routes.STUDENT_SELECTION) },
+                    onOpenSystemConfig = { navController.navigate(Routes.SYSTEM_CONFIG) },
+                )
+            }
+            composable(
+                Routes.SYSTEM_CONFIG,
+                deepLinks = listOf(navDeepLink { uriPattern = "aisports://system-config" }),
+            ) {
+                SystemConfigScreen(
+                    schoolCode = studentSelection.schoolCode,
+                    selectedStudent = studentSelection.selectedStudent,
+                    onSaveSchoolCode = studentSelectionStore::saveSchoolCode,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(
+                Routes.STUDENT_SELECTION,
+                deepLinks = listOf(navDeepLink { uriPattern = "aisports://student-selection" }),
+            ) {
+                StudentSelectionScreen(
+                    schoolCode = studentSelection.schoolCode,
+                    selectedStudent = studentSelection.selectedStudent,
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onOpenSystemConfig = { navController.navigate(Routes.SYSTEM_CONFIG) },
+                    onSelectStudent = { student ->
+                        studentSelectionStore.selectStudent(student)
+                        navController.popBackStack()
+                    },
+                    onClearStudent = {
+                        studentSelectionStore.clearSelectedStudent()
+                        navController.popBackStack()
+                    },
+                )
+            }
         composable(
             route = Routes.INTRO,
             arguments = listOf(navArgument("sportCode") { type = NavType.StringType }),
+            deepLinks = listOf(navDeepLink { uriPattern = "aisports://intro/{sportCode}" }),
         ) { entry ->
             val sport = SportCatalog.find(entry.arguments?.getString("sportCode"))
             if (sport != null) {
@@ -76,6 +131,7 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
         composable(
             route = Routes.LEADERBOARD,
             arguments = listOf(navArgument("sportCode") { type = NavType.StringType }),
+            deepLinks = listOf(navDeepLink { uriPattern = "aisports://leaderboard/{sportCode}" }),
         ) { entry ->
             val sport = SportCatalog.find(entry.arguments?.getString("sportCode"))
             if (sport != null) {
@@ -98,6 +154,9 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                     type = NavType.BoolType
                     defaultValue = false
                 },
+            ),
+            deepLinks = listOf(
+                navDeepLink { uriPattern = "aisports://training/{sportCode}?durationSeconds={durationSeconds}&free={free}" }
             ),
         ) { entry ->
             val sport = SportCatalog.find(entry.arguments?.getString("sportCode"))
@@ -138,6 +197,7 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                     )
                 }
             }
+        }
         }
     }
 }

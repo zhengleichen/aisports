@@ -49,6 +49,8 @@ interface MobileSportsRepository {
         period: LeaderboardPeriod,
         durationSeconds: Int?,
     ): List<LeaderboardItemDto>
+
+    suspend fun getStudents(schoolCode: String): StudentListResponse
 }
 
 class TencentCosVideoUploader(
@@ -172,6 +174,18 @@ class DefaultMobileSportsRepository(
             throw MobileApiException(body.message ?: "排行榜加载失败")
         }
         return body.items
+    }
+
+    override suspend fun getStudents(schoolCode: String): StudentListResponse {
+        val normalizedSchoolCode = schoolCode.trim()
+        if (normalizedSchoolCode.isEmpty()) {
+            throw MobileApiException("请先配置学校编号")
+        }
+        val body = api.getStudents(normalizedSchoolCode).requireBody()
+        if (!body.success) {
+            throw MobileApiException(body.message ?: "学生列表加载失败")
+        }
+        return body
     }
 
     private fun <T> Response<T>.requireBody(): T {
