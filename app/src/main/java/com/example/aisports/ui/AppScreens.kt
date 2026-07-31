@@ -1,5 +1,6 @@
 package com.example.aisports.ui
 
+import android.app.Activity
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -10,12 +11,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,6 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -57,12 +61,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aisports.R
 import com.example.aisports.data.MobileSportsRepository
@@ -105,297 +111,212 @@ fun HomeScreen(
         }
     }
 
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as Activity).window
+        val insetsController = WindowCompat.getInsetsController(window, view)
+        val previousLightStatusBars = insetsController.isAppearanceLightStatusBars
+        insetsController.isAppearanceLightStatusBars = false
+        onDispose {
+            insetsController.isAppearanceLightStatusBars = previousLightStatusBars
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = BrandBlue,
+        containerColor = Color(0xFF0B72F6),
     ) { padding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(AppBackground)
-                .padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 14.dp,
-                vertical = 12.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(padding)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF73B3FD),
+                            Color(0xFFC5DDF9),
+                            Color(0xFFDCEFFC),
+                        ),
+                    ),
+                ),
         ) {
-            item {
-                HomeHeroHeader(
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                ReferenceHero(
                     selectedStudent = selectedStudent,
                     onSelectStudent = onSelectStudent,
                     onTitleTap = ::handleTitleTap,
                 )
-            }
-
-
-            SportCategory.entries.forEach { category ->
-                item(key = "category-${category.name}") {
-                    SportCategorySection(
-                        category = category,
-                        sports = SportCatalog.byCategory(category),
-                        onSportClick = onSportClick,
-                    )
-                }
+                ReferenceBasicSection(onSportClick = onSportClick)
+                Spacer(modifier = Modifier.height(7.dp))
+                ReferenceGameSection(onSportClick = onSportClick)
+                ReferenceBroadcastSection(onSportClick = onSportClick)
+                Spacer(modifier = Modifier.height(18.dp))
             }
         }
     }
 }
+
 @Composable
-private fun HomeHeroHeader(
+private fun ReferenceHero(
     selectedStudent: SelectedStudent?,
     onSelectStudent: () -> Unit,
     onTitleTap: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(28.dp)
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1.65f)
-            .clip(shape)
-            .border(1.dp, Color.White.copy(alpha = 0.40f), shape),
+            .aspectRatio(1038f / 253f),
     ) {
         Image(
-            painter = painterResource(R.drawable.home_hero_students),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.Center,
+            painter = painterResource(R.drawable.home_reference_hero),
+            contentDescription = selectedStudent?.let { student ->
+                "\u8FD0\u52A8\u8BAD\u7EC3\uFF0C" + student.studentName
+            } ?: "\u8FD0\u52A8\u8BAD\u7EC3",
+            contentScale = ContentScale.FillBounds,
             modifier = Modifier.matchParentSize(),
         )
-        Box(
+        val unit = maxWidth / 1038f
+        ReferenceHotspot(
             modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color(0xC90A5AAE),
-                            Color(0x7D087DD5),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
+                .offset(x = unit * 295f, y = unit * 30f)
+                .size(width = unit * 460f, height = unit * 185f),
+            onClick = onTitleTap,
         )
-        Box(
+        ReferenceHotspot(
             modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0x99062A52)),
-                    ),
-                ),
+                .offset(x = unit * 895f, y = unit * 68f)
+                .size(width = unit * 143f, height = unit * 76f),
+            onClick = onSelectStudent,
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "AI SPORTS",
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.3.sp,
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onTitleTap),
-            )
-            Button(
-                onClick = onSelectStudent,
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White.copy(alpha = 0.94f),
-                    contentColor = BrandBlue,
-                ),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 11.dp,
-                    vertical = 7.dp,
-                ),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(25.dp)
-                        .background(BrandBlue.copy(alpha = 0.12f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = selectedStudent?.studentName?.take(1) ?: "+",
-                        color = BrandBlue,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                }
-                Text(
-                    text = selectedStudent?.studentName ?: "选学生",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
-        }
-
-        Text(
-            text = selectedStudent?.let { "${it.studentName}，开练！" } ?: "开练！",
-            color = Color.White,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(20.dp),
-        )
     }
 }
 
 @Composable
-private fun SportCategorySection(
-    category: SportCategory,
-    sports: List<SportDefinition>,
+private fun ReferenceBasicSection(
     onSportClick: (SportDefinition) -> Unit,
 ) {
-    val shape = RoundedCornerShape(24.dp)
-    val cardClickModifier = if (sports.size == 1) {
-        Modifier.clickable { onSportClick(sports.first()) }
-    } else {
-        Modifier
-    }
-    Box(
+    ReferenceSection(
+        imageRes = R.drawable.home_reference_basic,
+        imageWidth = 934f,
+        imageHeight = 445f,
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(categoryImageRatio(category))
-            .clip(shape)
-            .then(cardClickModifier),
-    ) {
-        Image(
-            painter = painterResource(categoryImageRes(category)),
-            contentDescription = category.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize(),
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0x22000000),
-                            Color.Transparent,
-                            Color(0xC50A2038),
-                        ),
-                    ),
-                ),
-        )
-
-        Text(
-            text = categoryShortTitle(category),
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(14.dp)
-                .background(Color(0x7A0A2945), RoundedCornerShape(13.dp))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-        )
-
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            sports.forEach { sport ->
-                SportImageAction(
-                    sport = sport,
-                    accent = categoryActionColor(category),
-                    onClick = { onSportClick(sport) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SportImageAction(
-    sport: SportDefinition,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .height(49.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.94f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = sport.name,
-            color = DarkText,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Black,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (!sport.implemented) {
-            Text(
-                text = "预览",
-                color = accent,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(end = 7.dp),
+            .padding(horizontal = 34.dp),
+    ) { unit ->
+        SportCatalog.find("squat")?.let { sport ->
+            ReferenceHotspot(
+                modifier = Modifier
+                    .offset(x = unit * 34f, y = unit * 101f)
+                    .size(width = unit * 271f, height = unit * 324f),
+                onClick = { onSportClick(sport) },
             )
         }
-        PlayGlyph(color = accent)
+        SportCatalog.find("jump_rope")?.let { sport ->
+            ReferenceHotspot(
+                modifier = Modifier
+                    .offset(x = unit * 330f, y = unit * 101f)
+                    .size(width = unit * 277f, height = unit * 324f),
+                onClick = { onSportClick(sport) },
+            )
+        }
+        SportCatalog.find("jumping_jack")?.let { sport ->
+            ReferenceHotspot(
+                modifier = Modifier
+                    .offset(x = unit * 634f, y = unit * 101f)
+                    .size(width = unit * 272f, height = unit * 324f),
+                onClick = { onSportClick(sport) },
+            )
+        }
     }
 }
 
 @Composable
-private fun PlayGlyph(
-    color: Color,
-    modifier: Modifier = Modifier,
+private fun ReferenceGameSection(
+    onSportClick: (SportDefinition) -> Unit,
 ) {
-    Canvas(modifier = modifier.size(25.dp)) {
-        drawCircle(color = color, radius = size.minDimension / 2f)
-        val triangle = Path().apply {
-            moveTo(size.width * 0.41f, size.height * 0.31f)
-            lineTo(size.width * 0.72f, size.height * 0.50f)
-            lineTo(size.width * 0.41f, size.height * 0.69f)
-            close()
+    ReferenceSection(
+        imageRes = R.drawable.home_reference_game,
+        imageWidth = 934f,
+        imageHeight = 388f,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 34.dp),
+    ) { unit ->
+        SportCatalog.find("fruit_cut")?.let { sport ->
+            ReferenceHotspot(
+                modifier = Modifier
+                    .offset(x = unit * 37f, y = unit * 87f)
+                    .size(width = unit * 424f, height = unit * 280f),
+                onClick = { onSportClick(sport) },
+            )
         }
-        drawPath(triangle, Color.White)
+        SportCatalog.find("rhythm_dance")?.let { sport ->
+            ReferenceHotspot(
+                modifier = Modifier
+                    .offset(x = unit * 478f, y = unit * 87f)
+                    .size(width = unit * 424f, height = unit * 280f),
+                onClick = { onSportClick(sport) },
+            )
+        }
     }
 }
 
-private fun categoryImageRes(category: SportCategory): Int = when (category) {
-    SportCategory.BASIC -> R.drawable.home_category_basic
-    SportCategory.GAME -> R.drawable.home_category_games
-    SportCategory.BROADCAST -> R.drawable.home_category_broadcast
+@Composable
+private fun ReferenceBroadcastSection(
+    onSportClick: (SportDefinition) -> Unit,
+) {
+    val sport = SportCatalog.find("broadcast_exercise_8")
+    ReferenceSection(
+        imageRes = R.drawable.home_reference_broadcast,
+        imageWidth = 934f,
+        imageHeight = 281f,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 34.dp),
+    ) { unit ->
+        if (sport != null) {
+            ReferenceHotspot(
+                modifier = Modifier
+                    .offset(x = unit * 20f, y = unit * 75f)
+                    .size(width = unit * 894f, height = unit * 206f),
+                onClick = { onSportClick(sport) },
+            )
+        }
+    }
 }
 
-private fun categoryImageRatio(category: SportCategory): Float = when (category) {
-    SportCategory.BASIC -> 1.87f
-    SportCategory.GAME -> 1.56f
-    SportCategory.BROADCAST -> 1.75f
+@Composable
+private fun ReferenceSection(
+    imageRes: Int,
+    imageWidth: Float,
+    imageHeight: Float,
+    modifier: Modifier = Modifier,
+    hotspots: @Composable (unit: androidx.compose.ui.unit.Dp) -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier.aspectRatio(imageWidth / imageHeight),
+    ) {
+        Image(
+            painter = painterResource(imageRes),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.matchParentSize(),
+        )
+        hotspots(maxWidth / imageWidth)
+    }
 }
 
-private fun categoryShortTitle(category: SportCategory): String = when (category) {
-    SportCategory.BASIC -> "基本动作"
-    SportCategory.GAME -> "运动游戏"
-    SportCategory.BROADCAST -> "广播操"
-}
-
-private fun categoryActionColor(category: SportCategory): Color = when (category) {
-    SportCategory.BASIC -> BrandBlue
-    SportCategory.GAME -> ActiveOrange
-    SportCategory.BROADCAST -> GrassGreen
+@Composable
+private fun ReferenceHotspot(
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Box(modifier = modifier.clickable(onClick = onClick))
 }
 @Composable
 fun SportIntroScreen(
