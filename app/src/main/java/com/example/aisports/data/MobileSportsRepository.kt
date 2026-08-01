@@ -2,7 +2,10 @@ package com.example.aisports.data
 
 import android.content.Context
 import com.example.aisports.BuildConfig
+import com.example.aisports.data.LeaderboardResponse
+import com.example.aisports.model.LeaderboardMetric
 import com.example.aisports.model.LeaderboardPeriod
+import com.example.aisports.model.LeaderboardScope
 import com.example.aisports.model.TrainingResult
 import com.tencent.cos.xml.CosXmlService
 import com.tencent.cos.xml.CosXmlServiceConfig
@@ -44,11 +47,36 @@ interface MobileSportsRepository {
         fileUrl: String?,
     ): SubmitRecordResponse
 
+    suspend fun getSportRecords(
+        studentNo: String,
+        sportCode: String? = null,
+        startTime: String? = null,
+        endTime: String? = null,
+        aiStatus: String? = null,
+        page: Int = 1,
+        pageSize: Int = 10,
+    ): SportRecordListResponse
+
+    suspend fun getSportRecordDetail(
+        recordId: Long,
+        studentNo: String,
+    ): SportRecordDetailDto
+
     suspend fun getLeaderboard(
         sportCode: String,
         period: LeaderboardPeriod,
-        durationSeconds: Int?,
-    ): List<LeaderboardItemDto>
+        metric: LeaderboardMetric,
+        scope: LeaderboardScope,
+        schoolCode: String,
+        classId: Long?,
+        limit: Int = 20,
+    ): LeaderboardResponse
+
+    suspend fun getWeeklyStars(
+        schoolCode: String,
+        classId: Long?,
+        weekStart: String? = null,
+    ): WeeklyStarsResponse
 
     suspend fun getStudents(schoolCode: String): StudentListResponse
 }
@@ -158,22 +186,96 @@ class DefaultMobileSportsRepository(
         return body
     }
 
+    override suspend fun getSportRecords(
+        studentNo: String,
+        sportCode: String?,
+        startTime: String?,
+        endTime: String?,
+        aiStatus: String?,
+        page: Int,
+        pageSize: Int,
+    ): SportRecordListResponse {
+        val normalizedStudentNo = studentNo.trim()
+        if (normalizedStudentNo.isEmpty()) {
+            throw MobileApiException("请先选择学生")
+        }
+        val body = api.getSportRecords(
+            studentNo = normalizedStudentNo,
+            sportCode = sportCode?.trim()?.takeIf { it.isNotEmpty() },
+            startTime = startTime?.trim()?.takeIf { it.isNotEmpty() },
+            endTime = endTime?.trim()?.takeIf { it.isNotEmpty() },
+            aiStatus = aiStatus?.trim()?.takeIf { it.isNotEmpty() },
+            page = page.coerceAtLeast(1),
+            pageSize = pageSize.coerceIn(1, 50),
+        ).requireBody()
+        if (!body.success) {
+            throw MobileApiException(body.message ?: "运动记录加载失败")
+        }
+        return body
+    }
+
+    override suspend fun getSportRecordDetail(
+        recordId: Long,
+        studentNo: String,
+    ): SportRecordDetailDto {
+        val normalizedStudentNo = studentNo.trim()
+        if (normalizedStudentNo.isEmpty()) {
+            throw MobileApiException("请先选择学生")
+        }
+        val body = api.getSportRecordDetail(
+            recordId = recordId,
+            studentNo = normalizedStudentNo,
+        ).requireBody()
+        if (!body.success) {
+            throw MobileApiException(body.message ?: "运动记录详情加载失败")
+        }
+        return body.data
+            ?: throw MobileApiException("服务器返回了空的运动记录详情")
+    }
+
     override suspend fun getLeaderboard(
         sportCode: String,
         period: LeaderboardPeriod,
-        durationSeconds: Int?,
-    ): List<LeaderboardItemDto> {
+        metric: LeaderboardMetric,
+        scope: LeaderboardScope,
+        schoolCode: String,
+        classId: Long?,
+        limit: Int,
+    ): LeaderboardResponse {
         val response = api.getLeaderboard(
             sportCode = sportCode,
             period = period.apiValue,
-            durationSeconds = durationSeconds,
-            limit = 20,
+            metric = metric.apiValue,
+            scope = scope.apiValue,
+            schoolCode = schoolCode.trim(),
+            classId = classId,
+            limit = limit,
         )
         val body = response.requireBody()
         if (!body.success) {
             throw MobileApiException(body.message ?: "排行榜加载失败")
         }
-        return body.items
+        return body
+    }
+
+    override suspend fun getWeeklyStars(
+        schoolCode: String,
+        classId: Long?,
+        weekStart: String?,
+    ): WeeklyStarsResponse {
+        val normalizedSchoolCode = schoolCode.trim()
+        if (normalizedSchoolCode.isEmpty()) {
+            throw MobileApiException("请先配置学校编号")
+        }
+        val body = api.getWeeklyStars(
+            schoolCode = normalizedSchoolCode,
+            classId = classId,
+            weekStart = weekStart,
+        ).requireBody()
+        if (!body.success) {
+            throw MobileApiException(body.message ?: "每周运动之星加载失败")
+        }
+        return body
     }
 
     override suspend fun getStudents(schoolCode: String): StudentListResponse {

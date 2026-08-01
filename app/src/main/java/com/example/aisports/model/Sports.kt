@@ -180,6 +180,28 @@ enum class LeaderboardPeriod(
     MONTH("month", "本月"),
 }
 
+enum class LeaderboardMetric(
+    val apiValue: String,
+    val label: String,
+) {
+    TOTAL("total", "总数"),
+    COUNT("count", "个数"),
+}
+
+enum class LeaderboardScope(
+    val apiValue: String,
+    val label: String,
+) {
+    CLASS("class", "本班"),
+    SCHOOL("school", "全校"),
+}
+
+val VisibleLeaderboardPeriods = listOf(
+    LeaderboardPeriod.WEEK,
+    LeaderboardPeriod.MONTH,
+    LeaderboardPeriod.TODAY,
+)
+
 data class DurationFilter(
     val seconds: Int?,
     val label: String,

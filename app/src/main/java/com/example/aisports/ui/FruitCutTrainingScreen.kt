@@ -146,6 +146,7 @@ private fun FruitCutCameraContent(
     val context = LocalContext.current
     val sliceSoundPlayer = remember(context) { FruitSliceSoundPlayer(context.applicationContext) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val useFrontCamera = LocalUseFrontCamera.current
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -200,7 +201,7 @@ private fun FruitCutCameraContent(
         }
     }
 
-    LaunchedEffect(previewView, videoCapture, restartToken) {
+    LaunchedEffect(previewView, videoCapture, restartToken, useFrontCamera) {
         cameraBound = false
         cameraError = null
         bindTrainingCamera(
@@ -211,6 +212,7 @@ private fun FruitCutCameraContent(
             poseDetector = poseDetector,
             pointsState = pointsState,
             videoCapture = videoCapture,
+            useFrontCamera = useFrontCamera,
             onBound = { supportsRecording ->
                 recordingSupported = supportsRecording
                 cameraBound = true

@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -295,6 +296,7 @@ private fun BasicTrainingCameraContent(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val useFrontCamera = LocalUseFrontCamera.current
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -350,7 +352,7 @@ private fun BasicTrainingCameraContent(
         }
     }
 
-    LaunchedEffect(previewView, videoCapture, restartToken) {
+    LaunchedEffect(previewView, videoCapture, restartToken, useFrontCamera) {
         cameraBound = false
         cameraError = null
         bindTrainingCamera(
@@ -361,6 +363,7 @@ private fun BasicTrainingCameraContent(
             poseDetector = poseDetector,
             pointsState = pointsState,
             videoCapture = videoCapture,
+            useFrontCamera = useFrontCamera,
             onBound = { supportsRecording ->
                 recordingSupported = supportsRecording
                 cameraBound = true
@@ -682,36 +685,13 @@ internal fun ResultSubmissionDialog(
     showTwoButtons: Boolean = false,
 ) {
     val videoFile = result.videoFile
-    if (videoFile == null) {
-        AlertDialog(
-            onDismissRequest = onSubmitted,
-            title = { Text("运动完成") },
-            text = {
-                Column {
-                    TrainingResultSummary(result)
-                    Text(
-                        text = "当前设备已使用摄像头兼容模式，没有生成录像，" +
-                            "因此本次成绩仅在本机显示，不会上传。",
-                        color = Color(0xFF92400E),
-                        modifier = Modifier.padding(top = 14.dp),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onSubmitted) {
-                    Text("完成")
-                }
-            },
-        )
-        return
-    }
     val viewModel: SubmissionViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
-        key = "submission-${videoFile.name}",
+        key = "submission-${result.sport.code}-${videoFile?.name ?: "score-only"}",
         factory = SubmissionViewModel.Factory(repository),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedStudent = LocalSelectedStudent.current
-    var manualStudentNo by remember(videoFile.name) { mutableStateOf("") }
+    var manualStudentNo by remember(videoFile?.name) { mutableStateOf("") }
     val submissionStudentNo = selectedStudent?.studentNo ?: manualStudentNo
     val working = state is SubmissionUiState.Working
 
@@ -781,40 +761,89 @@ internal fun ResultSubmissionDialog(
         },
         confirmButton = {
             if (state is SubmissionUiState.Success) {
-                TextButton(onClick = onSubmitted) {
+                Button(
+                    onClick = onSubmitted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
                     Text("完成")
                 }
             } else if (showTwoButtons) {
-                Column {
-                    TextButton(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Button(
                         onClick = { viewModel.submit(result, submissionStudentNo) },
                         enabled = submissionStudentNo.trim().isNotEmpty() && !working,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text(if (state is SubmissionUiState.Failed) "重试上传视频+成绩" else "提交成绩和视频")
+                        Text(
+                            if (state is SubmissionUiState.Failed) {
+                                "重新提交成绩和视频"
+                            } else {
+                                "提交成绩和视频"
+                            },
+                        )
                     }
-                    TextButton(
+                    Text(
+                        text = "视频用于 AI 动作评分",
+                        color = Color(0xFF7A8797),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 12.dp),
+                    )
+                    OutlinedButton(
                         onClick = { viewModel.submitScoreOnly(result, submissionStudentNo) },
                         enabled = submissionStudentNo.trim().isNotEmpty() && !working,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
                     ) {
                         Text("仅提交成绩")
                     }
+                    TextButton(
+                        onClick = onDiscard,
+                        enabled = !working,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = Color(0xFF7A8797),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("放弃本次成绩")
+                    }
                 }
             } else {
-                TextButton(
-                    onClick = { viewModel.submit(result, submissionStudentNo) },
-                    enabled = submissionStudentNo.trim().isNotEmpty() && !working,
-                ) {
-                    Text(if (state is SubmissionUiState.Failed) "重试上传" else "确认上传")
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { viewModel.submitScoreOnly(result, submissionStudentNo) },
+                        enabled = submissionStudentNo.trim().isNotEmpty() && !working,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(if (state is SubmissionUiState.Failed) "重新提交成绩" else "提交成绩")
+                    }
+                    TextButton(
+                        onClick = onDiscard,
+                        enabled = !working,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = Color(0xFF7A8797),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("放弃成绩")
+                    }
                 }
             }
         },
-        dismissButton = {
-            if (state !is SubmissionUiState.Success) {
-                TextButton(onClick = onDiscard, enabled = !working) {
-                    Text("放弃成绩")
-                }
-            }
-        },
+        dismissButton = {},
     )
 }
 
@@ -1042,17 +1071,17 @@ internal fun PoseSkeletonOverlay(points: Map<Int, NormalizedPosePoint>) {
             val start = points[startType] ?: return@forEach
             val end = points[endType] ?: return@forEach
             drawLine(
-                color = Color(0xFF31F59B),
+                color = Color.White.copy(alpha = 0.50f),
                 start = point(start),
                 end = point(end),
-                strokeWidth = 4.dp.toPx(),
+                strokeWidth = 6.dp.toPx(),
             )
         }
         points.values.forEach {
             if (it.score > 0.25f) {
                 drawCircle(
-                    color = Color(0xFF31F59B),
-                    radius = 3.5.dp.toPx(),
+                    color = Color.White.copy(alpha = 0.70f),
+                    radius = 5.dp.toPx(),
                     center = point(it),
                 )
             }
@@ -1247,11 +1276,17 @@ internal fun bindTrainingCamera(
     poseDetector: PoseDetector,
     pointsState: MutableState<Map<Int, NormalizedPosePoint>>,
     videoCapture: VideoCapture<Recorder>,
+    useFrontCamera: Boolean,
     onBound: (recordingSupported: Boolean) -> Unit,
     onError: (String) -> Unit,
 ) {
     val providerFuture = ProcessCameraProvider.getInstance(context)
     val detectBusy = AtomicBoolean(false)
+    val cameraSelector = if (useFrontCamera) {
+        CameraSelector.DEFAULT_FRONT_CAMERA
+    } else {
+        CameraSelector.DEFAULT_BACK_CAMERA
+    }
     providerFuture.addListener(
         {
             val provider = runCatching { providerFuture.get() }.getOrElse { error ->
@@ -1291,7 +1326,7 @@ internal fun bindTrainingCamera(
                                     pose = pose,
                                     width = imageWidth,
                                     height = imageHeight,
-                                    mirrorX = true,
+                                    mirrorX = useFrontCamera,
                                 )
                             }
                             .addOnFailureListener {
@@ -1311,7 +1346,7 @@ internal fun bindTrainingCamera(
                 try {
                     provider.bindToLifecycle(
                         lifecycleOwner,
-                        CameraSelector.DEFAULT_FRONT_CAMERA,
+                        cameraSelector,
                         preview,
                         analysis,
                         videoCapture,
@@ -1327,7 +1362,7 @@ internal fun bindTrainingCamera(
                     provider.unbindAll()
                     provider.bindToLifecycle(
                         lifecycleOwner,
-                        CameraSelector.DEFAULT_FRONT_CAMERA,
+                        cameraSelector,
                         preview,
                         analysis,
                     )

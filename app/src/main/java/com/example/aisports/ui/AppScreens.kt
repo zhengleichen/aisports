@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -34,8 +34,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -43,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -70,25 +67,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aisports.R
-import com.example.aisports.data.LeaderboardItemDto
-import com.example.aisports.data.MobileSportsRepository
 import com.example.aisports.data.SelectedStudent
-import com.example.aisports.model.LeaderboardDurations
-import com.example.aisports.model.LeaderboardPeriod
 import com.example.aisports.model.PresetDurations
 import com.example.aisports.model.SportCatalog
-import com.example.aisports.model.SportCategory
 import com.example.aisports.model.SportDefinition
 import com.example.aisports.model.SportType
 import com.example.aisports.model.TrainingMode
-import com.example.aisports.model.formatDuration
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 
-private val AppBackground = Color(0xFFF3F7FC)
 private val BrandBlue = Color(0xFF087FF5)
 private val ActiveOrange = Color(0xFFFF8B32)
 private val GrassGreen = Color(0xFF2BC47D)
@@ -364,432 +350,363 @@ fun SportIntroScreen(
     onBack: () -> Unit,
     onStart: (TrainingMode) -> Unit,
     onLeaderboard: () -> Unit,
+    onRecords: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var mode by remember(sport.code) { mutableStateOf<TrainingMode>(TrainingMode.Timed(60)) }
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = AppBackground,
-        topBar = {
-            SimpleTopBar(title = sport.name, onBack = onBack)
-        },
-    ) { padding ->
+    val palette = remember(sport.code) { sportIntroPalette(sport) }
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as Activity).window
+        val insetsController = WindowCompat.getInsetsController(window, view)
+        val previousLightStatusBars = insetsController.isAppearanceLightStatusBars
+        insetsController.isAppearanceLightStatusBars = true
+        onDispose {
+            insetsController.isAppearanceLightStatusBars = previousLightStatusBars
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFFD9EFFF),
+                        Color(0xFFF7FAFC),
+                        Color(0xFFE8FBF4),
+                    ),
+                ),
+            ),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.35f),
+                radius = size.minDimension * 0.28f,
+                center = Offset(size.width * 0.94f, size.height * 0.14f),
+            )
+            drawCircle(
+                color = Color(0xFFFFD878).copy(alpha = 0.16f),
+                radius = size.minDimension * 0.20f,
+                center = Offset(size.width * 0.02f, size.height * 0.62f),
+            )
+            drawCircle(
+                color = GrassGreen.copy(alpha = 0.08f),
+                radius = size.minDimension * 0.30f,
+                center = Offset(size.width * 0.88f, size.height * 0.92f),
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .navigationBarsPadding(),
         ) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = BrandBlue),
-                shape = RoundedCornerShape(24.dp),
-            ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    Text(
-                        text = sport.category.title,
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 13.sp,
-                    )
-                    Text(
-                        text = sport.name,
-                        color = Color.White,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    Text(
-                        text = sport.summary,
-                        color = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-            }
-
-            Text(
-                text = "运动介绍",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = DarkText,
-                modifier = Modifier.padding(top = 24.dp, bottom = 10.dp),
-            )
-            Text(
-                text = sport.introduction,
-                color = MutedText,
-                lineHeight = 24.sp,
-            )
-
-            if (sport.type == SportType.BASIC_ACTION) {
-                Text(
-                    text = "选择运动时长",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkText,
-                    modifier = Modifier.padding(top = 26.dp, bottom = 8.dp),
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(PresetDurations) { minutes ->
-                        FilterChip(
-                            selected = mode == TrainingMode.Timed(minutes * 60),
-                            onClick = { mode = TrainingMode.Timed(minutes * 60) },
-                            label = { Text("${minutes}分钟") },
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = mode == TrainingMode.Free,
-                            onClick = { mode = TrainingMode.Free },
-                            label = { Text("自由运动") },
-                        )
-                    }
-                }
-            } else if (!sport.implemented) {
-                Text(
-                    text = "当前版本仅开放页面预览，暂不进行识别、计分或成绩上传。",
-                    color = Color(0xFF92400E),
-                    modifier = Modifier
-                        .padding(top = 24.dp)
-                        .fillMaxWidth()
-                        .background(Color(0xFFFFF7D6), RoundedCornerShape(14.dp))
-                        .padding(14.dp),
-                )
-            } else if (sport.type == SportType.FRUIT_CUT) {
-                Text(
-                    text = "固定 1 分钟挑战，切中水果得分，避开炸弹并保持连击。",
-                    color = MutedText,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-            } else if (sport.type == SportType.RHYTHM_DANCE) {
-                Text(
-                    text = "固定 1 分钟挑战，音符出现后按顺序完成脚步、抬膝或跳跃动作。",
-                    color = MutedText,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(30.dp))
-            Button(
-                onClick = { onStart(mode) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Text(if (sport.implemented) "开始运动" else "查看运动页面")
-            }
-            OutlinedButton(
-                onClick = onLeaderboard,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Text("查看排行榜")
-            }
-        }
-    }
-}
-
-private data class WeeklyStarEntry(
-    val sport: SportDefinition,
-    val result: LeaderboardItemDto,
-)
-
-@Composable
-fun WeeklyStarsScreen(
-    repository: MobileSportsRepository,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var refreshKey by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
-    var allFailed by remember { mutableStateOf(false) }
-    var stars by remember { mutableStateOf<List<WeeklyStarEntry>>(emptyList()) }
-
-    LaunchedEffect(repository, refreshKey) {
-        loading = true
-        val sports = SportCatalog.items.filter(SportDefinition::implemented)
-        val results = coroutineScope {
-            sports.map { sport ->
-                async {
-                    sport to runCatching {
-                        repository.getLeaderboard(
-                            sportCode = sport.code,
-                            period = LeaderboardPeriod.WEEK,
-                            durationSeconds = null,
-                        )
-                    }
-                }
-            }.awaitAll()
-        }
-        stars = results.mapNotNull { (sport, result) ->
-            result.getOrNull()?.firstOrNull()?.let { item ->
-                WeeklyStarEntry(sport = sport, result = item)
-            }
-        }
-        allFailed = results.isNotEmpty() && results.all { (_, result) -> result.isFailure }
-        loading = false
-    }
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = Color(0xFFF4F9FF),
-        topBar = {
-            SimpleTopBar(
-                title = "\u6BCF\u5468\u8FD0\u52A8\u4E4B\u661F",
+            SportIntroTopBar(
+                sport = sport,
                 onBack = onBack,
             )
-        },
-    ) { padding ->
-        when {
-            loading -> Box(
+
+            SportIntroHero(
+                sport = sport,
+                palette = palette,
+                modifier = Modifier.padding(horizontal = 18.dp),
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.94f)),
+                shape = RoundedCornerShape(24.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, top = 16.dp, end = 18.dp),
             ) {
-                CircularProgressIndicator(color = BrandBlue)
+                Column(modifier = Modifier.padding(20.dp)) {
+                    SportIntroSectionTitle(
+                        title = "运动介绍",
+                        accent = palette.accent,
+                    )
+                    Text(
+                        text = sport.introduction,
+                        color = MutedText,
+                        fontSize = 15.sp,
+                        lineHeight = 25.sp,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                }
             }
 
-            allFailed -> StatusPanel(
-                title = "\u52A0\u8F7D\u5931\u8D25",
-                message = "\u6682\u65F6\u65E0\u6CD5\u83B7\u53D6\u672C\u5468\u8FD0\u52A8\u4E4B\u661F",
-                buttonText = "\u91CD\u65B0\u52A0\u8F7D",
-                onButtonClick = { refreshKey += 1 },
-                modifier = Modifier.padding(padding),
-            )
-
-            stars.isEmpty() -> StatusPanel(
-                title = "\u672C\u5468\u6682\u65E0\u8FD0\u52A8\u4E4B\u661F",
-                message = "\u5B8C\u6210\u8FD0\u52A8\u540E\uFF0C\u5404\u9879\u76EE\u7B2C\u4E00\u540D\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC",
-                buttonText = "\u5237\u65B0",
-                onButtonClick = { refreshKey += 1 },
-                modifier = Modifier.padding(padding),
-            )
-
-            else -> LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFFEAF5FF), Color(0xFFF8FBFF)),
-                        ),
-                    ),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7DB)),
-                        shape = RoundedCornerShape(20.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+            if (sport.type == SportType.BASIC_ACTION) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.94f)),
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, top = 14.dp, end = 18.dp),
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 20.dp)) {
+                        SportIntroSectionTitle(
+                            title = "选择运动时长",
+                            accent = ActiveOrange,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                start = 20.dp,
+                                top = 16.dp,
+                                end = 20.dp,
+                            ),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .background(Color(0xFFFFBD3D), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "\u2605",
-                                    color = Color.White,
-                                    fontSize = 30.sp,
-                                    fontWeight = FontWeight.Bold,
+                            items(PresetDurations) { minutes ->
+                                SportModeChip(
+                                    label = "${minutes}分钟",
+                                    selected = mode == TrainingMode.Timed(minutes * 60),
+                                    onClick = { mode = TrainingMode.Timed(minutes * 60) },
                                 )
                             }
-                            Column(modifier = Modifier.padding(start = 14.dp)) {
-                                Text(
-                                    text = "\u6BCF\u5468\u8FD0\u52A8\u4E4B\u661F",
-                                    color = DarkText,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 22.sp,
-                                )
-                                Text(
-                                    text = "\u5404\u9879\u8FD0\u52A8\u672C\u5468\u6700\u4F73\u6210\u7EE9",
-                                    color = MutedText,
-                                    modifier = Modifier.padding(top = 3.dp),
+                            item {
+                                SportModeChip(
+                                    label = "自由运动",
+                                    selected = mode == TrainingMode.Free,
+                                    onClick = { mode = TrainingMode.Free },
                                 )
                             }
                         }
                     }
                 }
-                items(stars, key = { it.sport.code }) { star ->
-                    WeeklyStarCard(star)
-                }
-                item { Spacer(modifier = Modifier.height(12.dp)) }
+            } else {
+                SportChallengeTip(
+                    sport = sport,
+                    palette = palette,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, top = 14.dp, end = 18.dp),
+                )
             }
+
+            Button(
+                onClick = { onStart(mode) },
+                modifier = Modifier
+                    .padding(start = 18.dp, top = 22.dp, end = 18.dp)
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ActiveOrange,
+                    contentColor = Color.White,
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
+            ) {
+                Text(
+                    text = if (sport.implemented) "开始运动  ›" else "查看运动页面  ›",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SportSecondaryAction(
+                    text = "查看排行榜",
+                    accent = BrandBlue,
+                    onClick = onLeaderboard,
+                    modifier = Modifier.weight(1f),
+                )
+                SportSecondaryAction(
+                    text = "运动记录",
+                    accent = GrassGreen,
+                    onClick = onRecords,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
-@Composable
-private fun WeeklyStarCard(star: WeeklyStarEntry) {
-    val score = if (star.result.scoreValue % 1.0 == 0.0) {
-        star.result.scoreValue.toInt().toString()
-    } else {
-        star.result.scoreValue.toString()
-    }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(18.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(Color(0xFFFFE6A1), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "1",
-                    color = Color(0xFF9A6200),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 14.dp),
-            ) {
-                Text(
-                    text = star.result.studentName,
-                    color = DarkText,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                )
-                Text(
-                    text = star.sport.name,
-                    color = BrandBlue,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            Text(
-                text = score + " " + star.result.scoreUnit,
-                color = ActiveOrange,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-            )
-        }
-    }
-}
+private data class SportIntroPalette(
+    val start: Color,
+    val end: Color,
+    val accent: Color,
+    val symbol: String,
+)
 
-@Composable
-fun LeaderboardScreen(
-    sport: SportDefinition,
-    repository: MobileSportsRepository,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val viewModel: LeaderboardViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
-        key = "leaderboard-${sport.code}",
-        factory = LeaderboardViewModel.Factory(sport.code, repository),
+private fun sportIntroPalette(sport: SportDefinition): SportIntroPalette = when (sport.type) {
+    SportType.BASIC_ACTION -> SportIntroPalette(
+        start = Color(0xFF188DF2),
+        end = Color(0xFF56C7F4),
+        accent = BrandBlue,
+        symbol = when (sport.code) {
+            "squat" -> "蹲"
+            "jump_rope" -> "跃"
+            else -> "跳"
+        },
     )
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    SportType.FRUIT_CUT -> SportIntroPalette(
+        start = Color(0xFF16A873),
+        end = Color(0xFF73D878),
+        accent = GrassGreen,
+        symbol = "果",
+    )
+    SportType.RHYTHM_DANCE -> SportIntroPalette(
+        start = Color(0xFF7157E8),
+        end = Color(0xFFB879F1),
+        accent = Color(0xFF7C5CE5),
+        symbol = "舞",
+    )
+    SportType.BOXING -> SportIntroPalette(
+        start = Color(0xFFFF7A3D),
+        end = Color(0xFFFFB34C),
+        accent = ActiveOrange,
+        symbol = "拳",
+    )
+    SportType.SPACE_DODGE -> SportIntroPalette(
+        start = Color(0xFF315EC8),
+        end = Color(0xFF6C8EF4),
+        accent = Color(0xFF4269D0),
+        symbol = "星",
+    )
+    SportType.BROADCAST_EXERCISE -> SportIntroPalette(
+        start = Color(0xFF19A997),
+        end = Color(0xFF55C9A7),
+        accent = Color(0xFF1AA58D),
+        symbol = "操",
+    )
+}
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = AppBackground,
-        topBar = { SimpleTopBar(title = "${sport.name}排行榜", onBack = onBack) },
-    ) { padding ->
+@Composable
+private fun SportIntroTopBar(
+    sport: SportDefinition,
+    onBack: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(
+            onClick = onBack,
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.White.copy(alpha = 0.92f),
+                contentColor = DarkText,
+            ),
+            border = BorderStroke(1.dp, Color.White),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+        ) {
+            Text("‹", fontSize = 30.sp, lineHeight = 30.sp)
+        }
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+                .weight(1f)
+                .padding(start = 13.dp),
         ) {
             Text(
-                text = "时间范围",
-                fontWeight = FontWeight.Bold,
+                text = "运动介绍",
                 color = DarkText,
-                modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 4.dp),
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
             )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-            ) {
-                items(LeaderboardPeriod.entries) { period ->
-                    FilterChip(
-                        selected = state.period == period,
-                        onClick = { viewModel.selectPeriod(period) },
-                        label = { Text(period.label) },
-                    )
-                }
-            }
-
             Text(
-                text = "运动时长",
-                fontWeight = FontWeight.Bold,
-                color = DarkText,
-                modifier = Modifier.padding(start = 18.dp, top = 10.dp, bottom = 4.dp),
+                text = sport.name,
+                color = MutedText,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 1.dp),
             )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-            ) {
-                items(LeaderboardDurations) { duration ->
-                    FilterChip(
-                        selected = state.durationSeconds == duration.seconds,
-                        onClick = { viewModel.selectDuration(duration.seconds) },
-                        label = { Text(duration.label) },
-                    )
-                }
-            }
+        }
+        Text(
+            text = sport.category.title,
+            color = BrandBlue,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .background(Color.White.copy(alpha = 0.78f), RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+    }
+}
 
-            when {
-                state.loading -> Box(
-                    modifier = Modifier.fillMaxSize(),
+@Composable
+private fun SportIntroHero(
+    sport: SportDefinition,
+    palette: SportIntroPalette,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(Brush.linearGradient(listOf(palette.start, palette.end)))
+            .padding(22.dp),
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.10f),
+                radius = size.minDimension * 0.48f,
+                center = Offset(size.width * 0.96f, size.height * 0.14f),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.08f),
+                radius = size.minDimension * 0.24f,
+                center = Offset(size.width * 0.70f, size.height * 1.02f),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = sport.category.title,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                )
+                Text(
+                    text = sport.name,
+                    color = Color.White,
+                    fontSize = 29.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = sport.summary,
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    modifier = Modifier.padding(top = 8.dp, end = 8.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(94.dp)
+                    .background(Color.White.copy(alpha = 0.18f), CircleShape)
+                    .border(2.dp, Color.White.copy(alpha = 0.32f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .background(Color.White.copy(alpha = 0.92f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
-                }
-
-                state.errorMessage != null -> StatusPanel(
-                    title = "排行榜加载失败",
-                    message = state.errorMessage.orEmpty(),
-                    buttonText = "重新加载",
-                    onButtonClick = viewModel::refresh,
-                )
-
-                state.items.isEmpty() -> StatusPanel(
-                    title = "暂无成绩",
-                    message = "当前筛选条件下还没有排行榜记录",
-                    buttonText = "刷新",
-                    onButtonClick = viewModel::refresh,
-                )
-
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(state.items, key = { it.recordId }) { item ->
-                        LeaderboardRow(
-                            rank = item.rankNo,
-                            studentName = item.studentName,
-                            score = if (item.scoreValue % 1.0 == 0.0) {
-                                item.scoreValue.toInt().toString()
-                            } else {
-                                item.scoreValue.toString()
-                            },
-                            scoreUnit = item.scoreUnit,
-                            durationSeconds = item.durationSeconds,
-                            submittedAt = item.submittedAt,
-                            isFreeMode = item.isFreeMode,
-                        )
-                    }
+                    Text(
+                        text = palette.symbol,
+                        color = palette.accent,
+                        fontSize = 31.sp,
+                        fontWeight = FontWeight.Black,
+                    )
                 }
             }
         }
@@ -797,67 +714,129 @@ fun LeaderboardScreen(
 }
 
 @Composable
-private fun LeaderboardRow(
-    rank: Int,
-    studentName: String,
-    score: String,
-    scoreUnit: String,
-    durationSeconds: Int,
-    submittedAt: String,
-    isFreeMode: Boolean,
+private fun SportIntroSectionTitle(
+    title: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(16.dp),
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .background(
-                        if (rank <= 3) Color(0xFFFFE7A3) else Color(0xFFE9EEF6),
-                        CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = rank.toString(),
-                    fontWeight = FontWeight.Bold,
-                    color = DarkText,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp),
-            ) {
-                Text(studentName, fontWeight = FontWeight.Bold, color = DarkText)
-                Text(
-                    text = buildString {
-                        append(if (isFreeMode) "自由运动" else formatDuration(durationSeconds))
-                        append(" · ")
-                        append(submittedAt.replace("T", " ").replace("Z", "").take(16))
-                    },
-                    color = MutedText,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            Text(
-                text = "$score $scoreUnit",
-                color = BrandBlue,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+                .size(width = 5.dp, height = 20.dp)
+                .background(accent, RoundedCornerShape(50)),
+        )
+        Text(
+            text = title,
+            color = DarkText,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 10.dp),
+        )
     }
 }
 
+@Composable
+private fun SportModeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) ActiveOrange else Color(0xFFF3F7FC))
+            .border(
+                width = 1.dp,
+                color = if (selected) ActiveOrange else Color(0xFFDCE7F1),
+                shape = shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 17.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = if (selected) "✓ $label" else label,
+            color = if (selected) Color.White else MutedText,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun SportChallengeTip(
+    sport: SportDefinition,
+    palette: SportIntroPalette,
+    modifier: Modifier = Modifier,
+) {
+    val tip = when {
+        !sport.implemented -> "当前版本开放页面预览，识别、计分与成绩上传功能即将上线。"
+        sport.type == SportType.FRUIT_CUT -> "固定 1 分钟挑战 · 切中水果得分，避开炸弹并保持连击。"
+        sport.type == SportType.RHYTHM_DANCE -> "固定 1 分钟挑战 · 跟随音符完成脚步、抬膝和跳跃动作。"
+        sport.type == SportType.BOXING -> "固定 1 分钟挑战 · 根据提示完成出拳、格挡和下蹲动作。"
+        sport.type == SportType.SPACE_DODGE -> "固定 1 分钟挑战 · 左右闪避、下蹲或跳跃躲开障碍。"
+        else -> "跟随标准示范完成动作，保持全身位于摄像头画面内。"
+    }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(palette.accent.copy(alpha = 0.10f))
+            .border(1.dp, palette.accent.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(palette.accent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (sport.implemented) "!" else "i",
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Black,
+            )
+        }
+        Text(
+            text = tip,
+            color = DarkText,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun SportSecondaryAction(
+    text: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.height(52.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Color.White.copy(alpha = 0.88f),
+            contentColor = accent,
+        ),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
+    ) {
+        Text(
+            text = text,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
 @Composable
 private fun StatusPanel(
     title: String,

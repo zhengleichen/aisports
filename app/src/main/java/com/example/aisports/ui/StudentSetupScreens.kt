@@ -1,6 +1,7 @@
 package com.example.aisports.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,7 +47,9 @@ import com.example.aisports.data.StudentListResponse
 fun SystemConfigScreen(
     schoolCode: String,
     selectedStudent: SelectedStudent?,
+    useFrontCamera: Boolean,
     onSaveSchoolCode: (String) -> Unit,
+    onSaveUseFrontCamera: (Boolean) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -121,8 +125,63 @@ fun SystemConfigScreen(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
+            Text(
+                text = "运动摄像头",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 36.dp),
+            )
+            Text(
+                text = "选择运动页面默认使用的摄像头，设置后立即全局生效。",
+                color = Color(0xFF65748B),
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 16.dp),
+            ) {
+                CameraChoiceChip(
+                    text = "前置摄像头",
+                    selected = useFrontCamera,
+                    onClick = { onSaveUseFrontCamera(true) },
+                )
+                CameraChoiceChip(
+                    text = "后置摄像头",
+                    selected = !useFrontCamera,
+                    onClick = { onSaveUseFrontCamera(false) },
+                )
+            }
+            Text(
+                text = "当前设置：${if (useFrontCamera) "前置摄像头" else "后置摄像头"}",
+                color = Color(0xFF15803D),
+                modifier = Modifier.padding(top = 12.dp),
+            )
         }
     }
+}
+
+@Composable
+private fun CameraChoiceChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        color = if (selected) Color(0xFF2563EB) else Color(0xFF65748B),
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Color(0x1A2563EB) else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (selected) Color(0xFF2563EB) else Color(0xFFCBD5E1),
+                shape = RoundedCornerShape(10.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    )
 }
 
 private sealed interface StudentDirectoryUiState {
@@ -288,6 +347,7 @@ fun StudentSelectionScreen(
                                         SelectedStudent(
                                             studentNo = student.studentNo,
                                             studentName = student.studentName,
+                                            classId = student.classId,
                                             className = student.className,
                                             gradeName = student.gradeName.orEmpty(),
                                         ),

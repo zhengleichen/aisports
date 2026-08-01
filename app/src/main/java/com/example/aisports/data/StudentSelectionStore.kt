@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class SelectedStudent(
     val studentNo: String,
     val studentName: String,
+    val classId: Long? = null,
     val className: String = "",
     val gradeName: String = "",
 )
@@ -35,6 +36,7 @@ class StudentSelectionStore(context: Context) {
             if (schoolChanged) {
                 remove(KEY_STUDENT_NO)
                 remove(KEY_STUDENT_NAME)
+                remove(KEY_CLASS_ID)
                 remove(KEY_CLASS_NAME)
                 remove(KEY_GRADE_NAME)
             }
@@ -57,6 +59,7 @@ class StudentSelectionStore(context: Context) {
         preferences.edit()
             .putString(KEY_STUDENT_NO, normalized.studentNo)
             .putString(KEY_STUDENT_NAME, normalized.studentName)
+            .putLong(KEY_CLASS_ID, normalized.classId ?: 0L)
             .putString(KEY_CLASS_NAME, normalized.className)
             .putString(KEY_GRADE_NAME, normalized.gradeName)
             .apply()
@@ -67,6 +70,7 @@ class StudentSelectionStore(context: Context) {
         preferences.edit()
             .remove(KEY_STUDENT_NO)
             .remove(KEY_STUDENT_NAME)
+            .remove(KEY_CLASS_ID)
             .remove(KEY_CLASS_NAME)
             .remove(KEY_GRADE_NAME)
             .apply()
@@ -77,12 +81,14 @@ class StudentSelectionStore(context: Context) {
         val schoolCode = preferences.getString(KEY_SCHOOL_CODE, "").orEmpty().trim()
         val studentNo = preferences.getString(KEY_STUDENT_NO, "").orEmpty().trim()
         val studentName = preferences.getString(KEY_STUDENT_NAME, "").orEmpty().trim()
+        val classId = preferences.getLong(KEY_CLASS_ID, 0L).takeIf { it != 0L }
         val className = preferences.getString(KEY_CLASS_NAME, "").orEmpty().trim()
         val gradeName = preferences.getString(KEY_GRADE_NAME, "").orEmpty().trim()
         val student = if (studentNo.isNotEmpty() && studentName.isNotEmpty()) {
             SelectedStudent(
                 studentNo = studentNo,
                 studentName = studentName,
+                classId = classId,
                 className = className,
                 gradeName = gradeName,
             )
@@ -97,6 +103,7 @@ class StudentSelectionStore(context: Context) {
         const val KEY_SCHOOL_CODE = "school_code"
         const val KEY_STUDENT_NO = "student_no"
         const val KEY_STUDENT_NAME = "student_name"
+        const val KEY_CLASS_ID = "class_id"
         const val KEY_CLASS_NAME = "class_name"
         const val KEY_GRADE_NAME = "grade_name"
     }

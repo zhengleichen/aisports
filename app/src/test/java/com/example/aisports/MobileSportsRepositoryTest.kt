@@ -5,7 +5,9 @@ import com.example.aisports.data.DefaultMobileSportsRepository
 import com.example.aisports.data.MobileApi
 import com.example.aisports.data.MobileApiException
 import com.example.aisports.data.UploadSignResponse
+import com.example.aisports.model.LeaderboardMetric
 import com.example.aisports.model.LeaderboardPeriod
+import com.example.aisports.model.LeaderboardScope
 import com.example.aisports.model.SportCatalog
 import com.example.aisports.model.TrainingResult
 import java.io.File
@@ -52,7 +54,7 @@ class MobileSportsRepositoryTest {
     }
 
     @Test
-    fun allDurationLeaderboardOmitsDurationQueryParameter() = runTest {
+    fun schoolLeaderboardSendsRequiredFilters() = runTest {
         server.enqueue(
             jsonResponse(
                 """
@@ -60,7 +62,6 @@ class MobileSportsRepositoryTest {
                   "success": true,
                   "sportCode": "jump_rope",
                   "period": "total",
-                  "durationSeconds": null,
                   "items": []
                 }
                 """.trimIndent(),
@@ -70,19 +71,25 @@ class MobileSportsRepositoryTest {
         repository.getLeaderboard(
             sportCode = "jump_rope",
             period = LeaderboardPeriod.TOTAL,
-            durationSeconds = null,
+            metric = LeaderboardMetric.TOTAL,
+            scope = LeaderboardScope.SCHOOL,
+            schoolCode = "SCH001",
+            classId = null,
         )
 
         val request = server.takeRequest()
         assertEquals("/api/mobile/leaderboard", request.requestUrl?.encodedPath)
         assertEquals("jump_rope", request.requestUrl?.queryParameter("sportCode"))
         assertEquals("total", request.requestUrl?.queryParameter("period"))
-        assertNull(request.requestUrl?.queryParameter("durationSeconds"))
+        assertEquals("total", request.requestUrl?.queryParameter("metric"))
+        assertEquals("school", request.requestUrl?.queryParameter("scope"))
+        assertEquals("SCH001", request.requestUrl?.queryParameter("schoolCode"))
+        assertNull(request.requestUrl?.queryParameter("classId"))
         assertEquals("20", request.requestUrl?.queryParameter("limit"))
     }
 
     @Test
-    fun presetLeaderboardSendsDurationAndParsesItems() = runTest {
+    fun classLeaderboardSendsScopeAndParsesItems() = runTest {
         server.enqueue(
             jsonResponse(
                 """
@@ -90,35 +97,40 @@ class MobileSportsRepositoryTest {
                   "success": true,
                   "sportCode": "squat",
                   "period": "week",
-                  "durationSeconds": 240,
                   "items": [{
                     "rankNo": 1,
-                    "recordId": 9,
+                    "studentId": 9,
                     "studentName": "张同学",
-                    "sportCode": "squat",
-                    "sportName": "深蹲",
-                    "scoreValue": 42,
+                    "classId": 3,
+                    "className": "三年级1班",
+                    "metricValue": 42,
+                    "totalValue": 100,
+                    "maxScoreValue": 42,
                     "scoreUnit": "次",
-                    "durationSeconds": 240,
-                    "isFreeMode": false,
-                    "submittedAt": "2026-07-26T03:20:15.000Z"
+                    "latestSubmittedAt": "2026-07-26T03:20:15.000Z"
                   }]
                 }
                 """.trimIndent(),
             ),
         )
 
-        val items = repository.getLeaderboard(
+        val response = repository.getLeaderboard(
             sportCode = "squat",
             period = LeaderboardPeriod.WEEK,
-            durationSeconds = 240,
+            metric = LeaderboardMetric.COUNT,
+            scope = LeaderboardScope.CLASS,
+            schoolCode = "SCH001",
+            classId = 3,
         )
 
         val request = server.takeRequest()
-        assertEquals("240", request.requestUrl?.queryParameter("durationSeconds"))
+        assertEquals("count", request.requestUrl?.queryParameter("metric"))
+        assertEquals("class", request.requestUrl?.queryParameter("scope"))
+        assertEquals("3", request.requestUrl?.queryParameter("classId"))
+        val items = response.items
         assertEquals(1, items.size)
         assertEquals("张同学", items.single().studentName)
-        assertEquals(42.0, items.single().scoreValue, 0.0)
+        assertEquals(42.0, items.single().metricValue, 0.0)
     }
 
     @Test
@@ -254,6 +266,189 @@ class MobileSportsRepositoryTest {
     }
 
     @Test
+    fun weeklyStarsSendsHistoryWeekAndParsesAwards() = runTest {
+        server.enqueue(
+            jsonResponse(
+                """
+                {
+                  "success": true,
+                  "schoolCode": "SCH001",
+                  "classId": 12,
+                  "weekStart": "2026-07-20",
+                  "weekEnd": "2026-07-26",
+                  "classStars": [{
+                    "tagCode": "score_star",
+                    "tagLabel": "得分之星",
+                    "studentId": 18,
+                    "studentName": "张同学",
+                    "classId": 12,
+                    "className": "三年级1班",
+                    "value": 180,
+                    "slogan": "本周运动个数总和最高",
+                    "competitionScore": 12.5
+                  }],
+                  "campusStars": [{
+                    "rankNo": 1,
+                    "studentId": 18,
+                    "studentName": "张同学",
+                    "classId": 12,
+                    "className": "三年级1班",
+                    "sourceTagCode": "score_star",
+                    "sourceTagLabel": "得分之星",
+                    "value": 180,
+                    "competitionScore": 12.5
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val response = repository.getWeeklyStars(
+            schoolCode = "  SCH001  ",
+            classId = 12,
+            weekStart = "2026-07-20",
+        )
+
+        val request = server.takeRequest()
+        assertEquals("/api/mobile/weekly-stars", request.requestUrl?.encodedPath)
+        assertEquals("SCH001", request.requestUrl?.queryParameter("schoolCode"))
+        assertEquals("12", request.requestUrl?.queryParameter("classId"))
+        assertEquals("2026-07-20", request.requestUrl?.queryParameter("weekStart"))
+        assertEquals("2026-07-26", response.weekEnd)
+        assertEquals("得分之星", response.classStars.single().tagLabel)
+        assertEquals(1, response.campusStars.single().rankNo)
+        assertEquals("score_star", response.campusStars.single().sourceTagCode)
+    }
+
+    @Test
+    fun sportRecordsSendFiltersAndParsePagingResult() = runTest {
+        server.enqueue(
+            jsonResponse(
+                """
+                {
+                  "success": true,
+                  "total": 12,
+                  "page": 2,
+                  "pageSize": 10,
+                  "items": [{
+                    "id": 42,
+                    "recordNo": "REC202608020001",
+                    "sportCode": "jump_rope",
+                    "sportName": "跳绳",
+                    "categoryCode": "basic",
+                    "scoreValue": 128,
+                    "scoreUnit": "次",
+                    "durationSeconds": 60,
+                    "isFreeMode": false,
+                    "rankEnabled": true,
+                    "aiStatus": "done",
+                    "sourceType": "user",
+                    "videoUrl": "https://example.com/record.mp4",
+                    "submittedAt": "2026-08-02T03:20:15.000Z"
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val response = repository.getSportRecords(
+            studentNo = "  S2026001  ",
+            sportCode = "jump_rope",
+            startTime = "2026-08-01",
+            endTime = "2026-08-02",
+            aiStatus = "done",
+            page = 2,
+            pageSize = 10,
+        )
+
+        val request = server.takeRequest()
+        assertEquals("/api/mobile/records", request.requestUrl?.encodedPath)
+        assertEquals("S2026001", request.requestUrl?.queryParameter("studentNo"))
+        assertEquals("jump_rope", request.requestUrl?.queryParameter("sportCode"))
+        assertEquals("2026-08-01", request.requestUrl?.queryParameter("startTime"))
+        assertEquals("2026-08-02", request.requestUrl?.queryParameter("endTime"))
+        assertEquals("done", request.requestUrl?.queryParameter("aiStatus"))
+        assertEquals("2", request.requestUrl?.queryParameter("page"))
+        assertEquals("10", request.requestUrl?.queryParameter("pageSize"))
+        assertEquals(12, response.total)
+        assertEquals(42L, response.items.single().id)
+        assertEquals(128.0, response.items.single().scoreValue, 0.0)
+    }
+
+    @Test
+    fun sportRecordDetailUsesStudentOwnershipAndParsesAiAnalysis() = runTest {
+        server.enqueue(
+            jsonResponse(
+                """
+                {
+                  "success": true,
+                  "data": {
+                    "id": 42,
+                    "recordNo": "REC202608020001",
+                    "studentName": "张同学",
+                    "sport": {
+                      "sportCode": "jump_rope",
+                      "sportName": "跳绳",
+                      "categoryCode": "basic",
+                      "scoreUnit": "次"
+                    },
+                    "scoreValue": 128,
+                    "scoreUnit": "次",
+                    "durationSeconds": 60,
+                    "isFreeMode": false,
+                    "rankEnabled": true,
+                    "aiStatus": "done",
+                    "sourceType": "user",
+                    "submittedAt": "2026-08-02T03:20:15.000Z",
+                    "media": [{
+                      "id": 7,
+                      "mediaType": "video",
+                      "fileUrl": "https://example.com/record.mp4",
+                      "fileName": "record.mp4",
+                      "fileSize": 1024,
+                      "mimeType": "video/mp4"
+                    }],
+                    "aiAnalysis": {
+                      "analysisStatus": "done",
+                      "totalScore": 92,
+                      "standardMatchRate": 88.5,
+                      "improvementCount": 1,
+                      "modelName": "qwen-vl",
+                      "modelVersion": "v1",
+                      "summary": "整体节奏稳定",
+                      "analyzedAt": "2026-08-02T03:21:15.000Z",
+                      "metrics": [{
+                        "metricCode": "rhythm",
+                        "metricName": "动作节奏",
+                        "userValue": "稳定",
+                        "standardValue": "稳定",
+                        "scoreValue": 92,
+                        "statusCode": "good",
+                        "advice": "继续保持"
+                      }]
+                    }
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val detail = repository.getSportRecordDetail(
+            recordId = 42,
+            studentNo = " S2026001 ",
+        )
+
+        val request = server.takeRequest()
+        assertEquals("/api/mobile/records/42", request.requestUrl?.encodedPath)
+        assertEquals("S2026001", request.requestUrl?.queryParameter("studentNo"))
+        assertEquals("跳绳", detail.sport.sportName)
+        assertEquals("video/mp4", detail.media.single().mimeType)
+        assertEquals(88.5, detail.aiAnalysis?.standardMatchRate ?: 0.0, 0.0)
+        assertEquals("动作节奏", detail.aiAnalysis?.metrics?.single()?.metricName)
+        assertEquals("继续保持", detail.aiAnalysis?.metrics?.single()?.advice)
+    }
+
+    @Test
     fun blankSchoolCodeIsRejectedBeforeRequest() = runTest {
         val error = runCatching { repository.getStudents("   ") }.exceptionOrNull()
 
@@ -275,7 +470,10 @@ class MobileSportsRepositoryTest {
             repository.getLeaderboard(
                 sportCode = "fruit_cut",
                 period = LeaderboardPeriod.TOTAL,
-                durationSeconds = null,
+                metric = LeaderboardMetric.TOTAL,
+                scope = LeaderboardScope.SCHOOL,
+                schoolCode = "SCH001",
+                classId = null,
             )
         }.exceptionOrNull()
 

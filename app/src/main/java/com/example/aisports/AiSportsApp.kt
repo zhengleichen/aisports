@@ -14,6 +14,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
+import com.example.aisports.data.AppSettingsStore
 import com.example.aisports.data.DefaultMobileSportsRepository
 import com.example.aisports.data.StudentSelectionStore
 import com.example.aisports.model.SportCatalog
@@ -25,10 +26,13 @@ import com.example.aisports.ui.FruitCutTrainingScreen
 import com.example.aisports.ui.HomeScreen
 import com.example.aisports.ui.LeaderboardScreen
 import com.example.aisports.ui.LocalSelectedStudent
+import com.example.aisports.ui.LocalUseFrontCamera
 import com.example.aisports.ui.PlaceholderTrainingScreen
 import com.example.aisports.ui.RhythmDanceTrainingScreen
 import com.example.aisports.ui.SpaceDodgeTrainingScreen
 import com.example.aisports.ui.SportIntroScreen
+import com.example.aisports.ui.SportRecordDetailScreen
+import com.example.aisports.ui.SportRecordsScreen
 import com.example.aisports.ui.StudentSelectionScreen
 import com.example.aisports.ui.SystemConfigScreen
 import com.example.aisports.ui.WeeklyStarsScreen
@@ -40,11 +44,15 @@ private object Routes {
     const val WEEKLY_STARS = "weekly-stars"
     const val INTRO = "intro/{sportCode}"
     const val LEADERBOARD = "leaderboard/{sportCode}"
+    const val RECORDS = "records/{sportCode}"
+    const val RECORD_DETAIL = "record-detail/{recordId}"
     const val TRAINING =
         "training/{sportCode}?durationSeconds={durationSeconds}&free={free}"
 
     fun intro(sportCode: String) = "intro/$sportCode"
     fun leaderboard(sportCode: String) = "leaderboard/$sportCode"
+    fun records(sportCode: String) = "records/$sportCode"
+    fun recordDetail(recordId: Long) = "record-detail/$recordId"
     fun training(sportCode: String, mode: TrainingMode): String = when (mode) {
         is TrainingMode.Timed ->
             "training/$sportCode?durationSeconds=${mode.durationSeconds}&free=false"
@@ -62,7 +70,11 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
     val studentSelectionStore = remember(context) {
         StudentSelectionStore(context.applicationContext)
     }
+    val appSettingsStore = remember(context) {
+        AppSettingsStore(context.applicationContext)
+    }
     val studentSelection by studentSelectionStore.state.collectAsStateWithLifecycle()
+    val appSettings by appSettingsStore.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(
         studentSelection.schoolCode,
@@ -71,8 +83,7 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
         val selected = studentSelection.selectedStudent
         if (
             selected != null &&
-            selected.className.isBlank() &&
-            selected.gradeName.isBlank() &&
+            (selected.classId == null || selected.className.isBlank() || selected.gradeName.isBlank()) &&
             studentSelection.schoolCode.isNotBlank()
         ) {
             runCatching {
@@ -83,6 +94,7 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                 ?.let { student ->
                     studentSelectionStore.selectStudent(
                         selected.copy(
+                            classId = student.classId,
                             className = student.className,
                             gradeName = student.gradeName.orEmpty(),
                         ),
@@ -93,6 +105,7 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
 
     CompositionLocalProvider(
         LocalSelectedStudent provides studentSelection.selectedStudent,
+        LocalUseFrontCamera provides appSettings.useFrontCamera,
     ) {
         NavHost(
             navController = navController,
@@ -118,7 +131,9 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                 SystemConfigScreen(
                     schoolCode = studentSelection.schoolCode,
                     selectedStudent = studentSelection.selectedStudent,
+                    useFrontCamera = appSettings.useFrontCamera,
                     onSaveSchoolCode = studentSelectionStore::saveSchoolCode,
+                    onSaveUseFrontCamera = appSettingsStore::saveUseFrontCamera,
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -148,7 +163,11 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
         ) {
             WeeklyStarsScreen(
                 repository = repository,
+                schoolCode = studentSelection.schoolCode,
+                selectedStudent = studentSelection.selectedStudent,
                 onBack = { navController.popBackStack() },
+                onOpenSystemConfig = { navController.navigate(Routes.SYSTEM_CONFIG) },
+                onSelectStudent = { navController.navigate(Routes.STUDENT_SELECTION) },
             )
         }
         composable(
@@ -167,6 +186,9 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                     onLeaderboard = {
                         navController.navigate(Routes.leaderboard(sport.code))
                     },
+                    onRecords = {
+                        navController.navigate(Routes.records(sport.code))
+                    },
                 )
             }
         }
@@ -180,9 +202,55 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                 LeaderboardScreen(
                     sport = sport,
                     repository = repository,
+                    schoolCode = studentSelection.schoolCode,
+                    selectedStudent = studentSelection.selectedStudent,
                     onBack = { navController.popBackStack() },
+                    onOpenSystemConfig = { navController.navigate(Routes.SYSTEM_CONFIG) },
+                    onSelectStudent = { navController.navigate(Routes.STUDENT_SELECTION) },
+                    onSportChange = { nextSport ->
+                        navController.navigate(Routes.leaderboard(nextSport.code)) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
+        }
+        composable(
+            route = Routes.RECORDS,
+            arguments = listOf(navArgument("sportCode") { type = NavType.StringType }),
+            deepLinks = listOf(navDeepLink { uriPattern = "aisports://records/{sportCode}" }),
+        ) { entry ->
+            val sport = SportCatalog.find(entry.arguments?.getString("sportCode"))
+            if (sport != null) {
+                SportRecordsScreen(
+                    initialSport = sport,
+                    repository = repository,
+                    selectedStudent = studentSelection.selectedStudent,
+                    onBack = { navController.popBackStack() },
+                    onSelectStudent = { navController.navigate(Routes.STUDENT_SELECTION) },
+                    onRecordClick = { recordId ->
+                        navController.navigate(Routes.recordDetail(recordId))
+                    },
+                )
+            }
+        }
+        composable(
+            route = Routes.RECORD_DETAIL,
+            arguments = listOf(
+                navArgument("recordId") { type = NavType.LongType },
+            ),
+            deepLinks = listOf(
+                navDeepLink { uriPattern = "aisports://record-detail/{recordId}" },
+            ),
+        ) { entry ->
+            val recordId = entry.arguments?.getLong("recordId") ?: return@composable
+            SportRecordDetailScreen(
+                recordId = recordId,
+                repository = repository,
+                selectedStudent = studentSelection.selectedStudent,
+                onBack = { navController.popBackStack() },
+                onSelectStudent = { navController.navigate(Routes.STUDENT_SELECTION) },
+            )
         }
         composable(
             route = Routes.TRAINING,
