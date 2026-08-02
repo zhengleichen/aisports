@@ -1,13 +1,11 @@
 package com.example.aisports.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -16,9 +14,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.sp
+import com.example.aisports.R
 
 @Composable
 internal fun FlatLeaderboardBackdrop() {
@@ -146,120 +145,14 @@ internal fun FlatLeaderboardBackdrop() {
 
 @Composable
 internal fun FlatHeaderArtwork(unit: Dp) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        FlatTrophyIllustration(
-            modifier = Modifier
-                .offset(x = unit * 68f, y = unit * 123f)
-                .size(width = unit * 188f, height = unit * 165f),
-        )
-        Row(
-            modifier = Modifier.offset(x = unit * 290f, y = unit * 112f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            androidx.compose.material3.Text(
-                text = "运动",
-                color = FlatBlue,
-                fontSize = (unit.value * 68f).sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            androidx.compose.material3.Text(
-                text = "排行榜",
-                color = FlatMint,
-                fontSize = (unit.value * 68f).sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-        }
-        androidx.compose.material3.Text(
-            text = "快乐运动  ·  一起上榜",
-            color = FlatInk.copy(alpha = 0.68f),
-            fontSize = (unit.value * 21f).sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.offset(x = unit * 408f, y = unit * 207f),
-        )
-        FlatAthleteIllustration(
-            modifier = Modifier
-                .offset(x = unit * 844f, y = unit * 88f)
-                .size(width = unit * 178f, height = unit * 207f),
-        )
-    }
-}
-
-@Composable
-private fun FlatTrophyIllustration(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val cup = Path().apply {
-            moveTo(size.width * 0.25f, size.height * 0.18f)
-            lineTo(size.width * 0.75f, size.height * 0.18f)
-            cubicTo(
-                size.width * 0.72f, size.height * 0.54f,
-                size.width * 0.63f, size.height * 0.64f,
-                size.width * 0.50f, size.height * 0.66f,
-            )
-            cubicTo(
-                size.width * 0.37f, size.height * 0.64f,
-                size.width * 0.28f, size.height * 0.54f,
-                size.width * 0.25f, size.height * 0.18f,
-            )
-            close()
-        }
-        drawPath(cup, FlatYellow)
-        drawArc(
-            FlatYellow, 95f, 175f, false,
-            Offset(size.width * 0.07f, size.height * 0.23f),
-            Size(size.width * 0.31f, size.height * 0.30f),
-            style = Stroke(size.width * 0.08f, cap = StrokeCap.Round),
-        )
-        drawArc(
-            FlatYellow, 270f, 175f, false,
-            Offset(size.width * 0.62f, size.height * 0.23f),
-            Size(size.width * 0.31f, size.height * 0.30f),
-            style = Stroke(size.width * 0.08f, cap = StrokeCap.Round),
-        )
-        drawRect(
-            FlatYellow,
-            Offset(size.width * 0.45f, size.height * 0.63f),
-            Size(size.width * 0.10f, size.height * 0.17f),
-        )
-        drawRoundRect(
-            FlatCoral,
-            Offset(size.width * 0.31f, size.height * 0.78f),
-            Size(size.width * 0.38f, size.height * 0.10f),
-            CornerRadius(size.width * 0.04f),
-        )
-        drawCircle(
-            Color.White.copy(alpha = 0.88f),
-            size.width * 0.085f,
-            Offset(size.width * 0.50f, size.height * 0.39f),
-        )
-    }
-}
-
-@Composable
-private fun FlatAthleteIllustration(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val navy = Color(0xFF224071)
-        val skin = Color(0xFFFFB28E)
-        drawCircle(Color(0xFF24304A), size.width * 0.13f, Offset(size.width * 0.55f, size.height * 0.15f))
-        drawCircle(skin, size.width * 0.105f, Offset(size.width * 0.55f, size.height * 0.18f))
-        drawRoundRect(
-            FlatBlue,
-            Offset(size.width * 0.40f, size.height * 0.28f),
-            Size(size.width * 0.30f, size.height * 0.29f),
-            CornerRadius(size.width * 0.08f),
-        )
-        drawLine(skin, Offset(size.width * 0.43f, size.height * 0.34f), Offset(size.width * 0.08f, size.height * 0.42f), size.width * 0.08f, StrokeCap.Round)
-        drawLine(skin, Offset(size.width * 0.64f, size.height * 0.35f), Offset(size.width * 0.91f, size.height * 0.44f), size.width * 0.08f, StrokeCap.Round)
-        drawRoundRect(
-            navy,
-            Offset(size.width * 0.37f, size.height * 0.54f),
-            Size(size.width * 0.36f, size.height * 0.15f),
-            CornerRadius(size.width * 0.05f),
-        )
-        drawLine(skin, Offset(size.width * 0.43f, size.height * 0.67f), Offset(size.width * 0.25f, size.height * 0.84f), size.width * 0.11f, StrokeCap.Round)
-        drawLine(skin, Offset(size.width * 0.66f, size.height * 0.67f), Offset(size.width * 0.82f, size.height * 0.84f), size.width * 0.11f, StrokeCap.Round)
-        drawLine(navy, Offset(size.width * 0.25f, size.height * 0.84f), Offset(size.width * 0.18f, size.height * 0.98f), size.width * 0.105f, StrokeCap.Round)
-        drawLine(navy, Offset(size.width * 0.82f, size.height * 0.84f), Offset(size.width * 0.91f, size.height * 0.97f), size.width * 0.105f, StrokeCap.Round)
-    }
+    Image(
+        painter = painterResource(R.drawable.leaderboard_header),
+        contentDescription = "运动排行榜",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(unit * 278f),
+    )
 }
 
 @Composable

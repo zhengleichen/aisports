@@ -2,6 +2,7 @@ package com.example.aisports.ui
 
 import android.app.Activity
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +44,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.aisports.R
 import com.example.aisports.data.LeaderboardItemDto
 import com.example.aisports.data.MobileSportsRepository
 import com.example.aisports.data.SelectedStudent
@@ -543,7 +547,7 @@ private fun FlatLeaderboardDataRow(
             contentAlignment = Alignment.Center,
         ) {
             if (item.rankNo <= 3) {
-                FlatRankBadge(item.rankNo, unit, Modifier.size(width = unit * 61f, height = unit * 69f))
+                FlatRankBadge(item.rankNo, Modifier.size(unit * 66f))
             } else {
                 Text(
                     text = item.rankNo.toString(),
@@ -568,48 +572,18 @@ private fun FlatLeaderboardDataRow(
 }
 
 @Composable
-private fun FlatRankBadge(rank: Int, unit: Dp, modifier: Modifier = Modifier) {
-    val medalColor = when (rank) {
-        1 -> FlatYellow
-        2 -> Color(0xFFB9C8DC)
-        else -> Color(0xFFF29A74)
+private fun FlatRankBadge(rank: Int, modifier: Modifier = Modifier) {
+    val medalRes = when (rank) {
+        1 -> R.drawable.rank_medal_1
+        2 -> R.drawable.rank_medal_2
+        else -> R.drawable.rank_medal_3
     }
-    val ribbonColor = when (rank) {
-        1 -> FlatCoral
-        2 -> FlatBlue
-        else -> FlatMint
-    }
-    Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val leftRibbon = Path().apply {
-                moveTo(size.width * 0.24f, size.height * 0.60f)
-                lineTo(size.width * 0.47f, size.height * 0.59f)
-                lineTo(size.width * 0.39f, size.height * 0.97f)
-                lineTo(size.width * 0.24f, size.height * 0.82f)
-                lineTo(size.width * 0.09f, size.height * 0.96f)
-                close()
-            }
-            val rightRibbon = Path().apply {
-                moveTo(size.width * 0.53f, size.height * 0.59f)
-                lineTo(size.width * 0.76f, size.height * 0.60f)
-                lineTo(size.width * 0.91f, size.height * 0.96f)
-                lineTo(size.width * 0.76f, size.height * 0.82f)
-                lineTo(size.width * 0.61f, size.height * 0.97f)
-                close()
-            }
-            drawPath(leftRibbon, ribbonColor)
-            drawPath(rightRibbon, ribbonColor)
-            drawCircle(medalColor, size.width * 0.39f, Offset(size.width * 0.50f, size.height * 0.38f))
-            drawCircle(Color.White.copy(alpha = 0.38f), size.width * 0.29f, Offset(size.width * 0.50f, size.height * 0.38f))
-        }
-        Text(
-            text = rank.toString(),
-            color = if (rank == 1) FlatInk else Color.White,
-            fontSize = (unit.value * 28f).sp,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(top = unit * 11f),
-        )
-    }
+    Image(
+        painter = painterResource(medalRes),
+        contentDescription = "第${rank}名",
+        contentScale = ContentScale.Fit,
+        modifier = modifier,
+    )
 }
 
 @Composable
