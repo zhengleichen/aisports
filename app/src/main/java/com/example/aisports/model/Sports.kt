@@ -5,7 +5,6 @@ import java.io.File
 enum class SportCategory(val title: String) {
     BASIC("基本运动动作"),
     GAME("运动游戏"),
-    BROADCAST("广播操"),
 }
 
 enum class SportType {
@@ -14,7 +13,6 @@ enum class SportType {
     RHYTHM_DANCE,
     BOXING,
     SPACE_DODGE,
-    BROADCAST_EXERCISE,
 }
 
 data class SportDefinition(
@@ -99,16 +97,6 @@ object SportCatalog {
             summary = "\u901A\u8FC7\u5DE6\u53F3\u95EA\u907F\u3001\u4E0B\u8E72\u548C\u8DF3\u8DC3\u907F\u5F00\u969C\u788D",
             introduction = "\u4FDD\u6301\u5168\u8EAB\u8FDB\u5165\u753B\u9762\uFF0C\u6839\u636E\u592A\u7A7A\u969C\u788D\u7269\u7684\u4F4D\u7F6E\u5B8C\u6210\u95EA\u907F\u3001\u4E0B\u8E72\u6216\u8DF3\u8DC3\u3002",
             implemented = true,
-        ),
-        SportDefinition(
-            code = "broadcast_exercise_8",
-            name = "第八套广播体操",
-            category = SportCategory.BROADCAST,
-            type = SportType.BROADCAST_EXERCISE,
-            scoreUnit = "分",
-            summary = "跟随标准视频完成第八套广播体操",
-            introduction = "运动页将展示标准视频和右下角摄像头画面。本版本先提供完整页面原型，视频跟练与评分功能后续开放。",
-            implemented = false,
         ),
     )
 

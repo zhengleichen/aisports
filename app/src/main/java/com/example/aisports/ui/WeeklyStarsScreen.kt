@@ -50,10 +50,10 @@ import com.example.aisports.data.ClassStarDto
 import com.example.aisports.data.MobileSportsRepository
 import com.example.aisports.data.SelectedStudent
 
-private val WeeklyBackground = Color(0xFFF4F7FC)
-private val WeeklyNavy = Color(0xFF102C49)
-private val WeeklyBlue = Color(0xFF087FF5)
-private val WeeklyMuted = Color(0xFF668097)
+private val WeeklyBackground = HomePageGradient[1]
+private val WeeklyNavy = HomePageInk
+private val WeeklyBlue = HomePageBlue
+private val WeeklyMuted = HomePageMuted
 private val HonorGold = Color(0xFFF3B51B)
 
 @Composable
@@ -84,9 +84,10 @@ fun WeeklyStarsScreen(
         )
     }
 
+    HomeStyleBackground(modifier = modifier) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = WeeklyBackground,
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
         topBar = {
             SimpleTopBar(
                 title = "每周运动之星",
@@ -240,6 +241,7 @@ fun WeeklyStarsScreen(
         }
     }
 }
+}
 
 @Composable
 private fun WeeklyHero(
@@ -259,7 +261,7 @@ private fun WeeklyHero(
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        listOf(Color(0xFF075CCF), Color(0xFF0C8BFF), Color(0xFF39B5FF)),
+                        listOf(Color(0xFF188DF2), Color(0xFF56C7F4), Color(0xFF2BC47D)),
                     ),
                 )
                 .padding(horizontal = 20.dp, vertical = 22.dp),
@@ -297,7 +299,7 @@ private fun WeeklyHero(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 22.dp)
-                    .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -350,8 +352,8 @@ private fun CurrentWeekProgressBanner() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFFFFF4D7), RoundedCornerShape(16.dp))
-            .border(1.dp, Color(0xFFFFD874), RoundedCornerShape(16.dp))
+            .background(Color(0xFFFFF4D7), RoundedCornerShape(20.dp))
+            .border(1.dp, Color(0xFFFFD874), RoundedCornerShape(20.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -376,7 +378,7 @@ private fun MissingClassBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFFE9F4FF), RoundedCornerShape(16.dp))
+            .background(Color(0xFFE9F4FF), RoundedCornerShape(20.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

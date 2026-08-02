@@ -61,10 +61,10 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
-private val RecordsBackground = Color(0xFFF3F7FC)
-private val RecordsBlue = Color(0xFF087FF5)
-private val RecordsDarkText = Color(0xFF102C49)
-private val RecordsMutedText = Color(0xFF668097)
+private val RecordsBackground = HomePageGradient[1]
+private val RecordsBlue = HomePageBlue
+private val RecordsDarkText = HomePageInk
+private val RecordsMutedText = HomePageMuted
 
 @Composable
 fun SportRecordsScreen(
@@ -92,9 +92,10 @@ fun SportRecordsScreen(
             (sports.indexOfFirst { it.code == initialSport.code } + 1).coerceAtLeast(0),
     )
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = RecordsBackground,
+    HomeStyleBackground(modifier = modifier) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
         topBar = { SimpleTopBar(title = "我的运动记录", onBack = onBack) },
     ) { padding ->
         if (selectedStudent == null) {
@@ -118,7 +119,7 @@ fun SportRecordsScreen(
         ) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -264,7 +265,7 @@ fun SportRecordsScreen(
                                 onClick = viewModel::loadMore,
                                 enabled = !state.loadingMore,
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                             ) {
                                 if (state.loadingMore) {
                                     CircularProgressIndicator(
@@ -294,6 +295,7 @@ fun SportRecordsScreen(
         }
     }
 }
+}
 
 @Composable
 private fun SportRecordCard(
@@ -302,7 +304,7 @@ private fun SportRecordCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -386,9 +388,10 @@ fun SportRecordDetailScreen(
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = RecordsBackground,
+    HomeStyleBackground(modifier = modifier) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
         topBar = { SimpleTopBar(title = "运动记录详情", onBack = onBack) },
     ) { padding ->
         when {
@@ -431,6 +434,7 @@ fun SportRecordDetailScreen(
             )
         }
     }
+}
 }
 
 @Composable

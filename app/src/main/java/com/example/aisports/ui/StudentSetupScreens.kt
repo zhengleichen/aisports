@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,105 +58,131 @@ fun SystemConfigScreen(
     var saved by remember { mutableStateOf(false) }
     val normalizedInput = input.trim()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xFFF4F7FB)),
-    ) {
-        SimpleTopBar(title = "系统配置", onBack = onBack)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-        ) {
-            Text(
-                text = "学校配置",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "配置学校编号后，首页即可按学校加载学生名单。",
-                color = Color(0xFF65748B),
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            OutlinedTextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    saved = false
-                },
-                singleLine = true,
-                label = { Text("学校编号") },
-                placeholder = { Text("例如：SCH001") },
+    HomeStyleBackground(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            SimpleTopBar(title = "系统配置", onBack = onBack)
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 24.dp),
-            )
-            if (selectedStudent != null) {
-                Text(
-                    text = "当前学生：${selectedStudent.studentName}（${selectedStudent.studentNo}）",
-                    color = Color(0xFF246BFD),
-                    modifier = Modifier.padding(top = 14.dp),
-                )
-            }
-            Text(
-                text = "修改学校编号会自动清除当前选择的学生。",
-                color = Color(0xFF92400E),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            Button(
-                onClick = {
-                    onSaveSchoolCode(normalizedInput)
-                    saved = true
-                },
-                enabled = normalizedInput.isNotEmpty(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 24.dp)
-                    .height(50.dp),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp),
             ) {
-                Text("保存配置")
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.95f)),
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = "学校配置",
+                            color = HomePageInk,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "配置学校编号后，首页即可按学校加载学生名单。",
+                            color = HomePageMuted,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = {
+                                input = it
+                                saved = false
+                            },
+                            singleLine = true,
+                            label = { Text("学校编号") },
+                            placeholder = { Text("例如：SCH001") },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 20.dp),
+                        )
+                        if (selectedStudent != null) {
+                            Text(
+                                text = "当前学生：${selectedStudent.studentName}（${selectedStudent.studentNo}）",
+                                color = HomePageBlue,
+                                modifier = Modifier.padding(top = 14.dp),
+                            )
+                        }
+                        Text(
+                            text = "修改学校编号会自动清除当前选择的学生。",
+                            color = Color(0xFFB45309),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 10.dp),
+                        )
+                        Button(
+                            onClick = {
+                                onSaveSchoolCode(normalizedInput)
+                                saved = true
+                            },
+                            enabled = normalizedInput.isNotEmpty(),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = HomePageOrange,
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 20.dp)
+                                .height(52.dp),
+                        ) {
+                            Text("保存配置", fontWeight = FontWeight.Bold)
+                        }
+                        if (saved) {
+                            Text(
+                                text = "学校编号已保存",
+                                color = HomePageGreen,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        }
+                    }
+                }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.95f)),
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = "运动摄像头",
+                            color = HomePageInk,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "选择运动页面默认使用的摄像头，设置后立即全局生效。",
+                            color = HomePageMuted,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(top = 16.dp),
+                        ) {
+                            CameraChoiceChip(
+                                text = "前置摄像头",
+                                selected = useFrontCamera,
+                                onClick = { onSaveUseFrontCamera(true) },
+                            )
+                            CameraChoiceChip(
+                                text = "后置摄像头",
+                                selected = !useFrontCamera,
+                                onClick = { onSaveUseFrontCamera(false) },
+                            )
+                        }
+                        Text(
+                            text = "当前设置：${if (useFrontCamera) "前置摄像头" else "后置摄像头"}",
+                            color = HomePageGreen,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(28.dp))
             }
-            if (saved) {
-                Text(
-                    text = "学校编号已保存",
-                    color = Color(0xFF15803D),
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-            Text(
-                text = "运动摄像头",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 36.dp),
-            )
-            Text(
-                text = "选择运动页面默认使用的摄像头，设置后立即全局生效。",
-                color = Color(0xFF65748B),
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 16.dp),
-            ) {
-                CameraChoiceChip(
-                    text = "前置摄像头",
-                    selected = useFrontCamera,
-                    onClick = { onSaveUseFrontCamera(true) },
-                )
-                CameraChoiceChip(
-                    text = "后置摄像头",
-                    selected = !useFrontCamera,
-                    onClick = { onSaveUseFrontCamera(false) },
-                )
-            }
-            Text(
-                text = "当前设置：${if (useFrontCamera) "前置摄像头" else "后置摄像头"}",
-                color = Color(0xFF15803D),
-                modifier = Modifier.padding(top = 12.dp),
-            )
         }
     }
 }
@@ -169,14 +196,14 @@ private fun CameraChoiceChip(
 ) {
     Text(
         text = text,
-        color = if (selected) Color(0xFF2563EB) else Color(0xFF65748B),
+        color = if (selected) HomePageBlue else HomePageMuted,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Color(0x1A2563EB) else Color.Transparent)
+            .background(if (selected) HomePageBlue.copy(alpha = 0.10f) else Color.Transparent)
             .border(
                 width = 1.dp,
-                color = if (selected) Color(0xFF2563EB) else Color(0xFFCBD5E1),
+                color = if (selected) HomePageBlue else Color(0xFFCBD5E1),
                 shape = RoundedCornerShape(10.dp),
             )
             .clickable(onClick = onClick)
@@ -222,7 +249,7 @@ fun StudentSelectionScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF4F7FB)),
+            .background(Brush.verticalGradient(HomePageGradient)),
     ) {
         SimpleTopBar(title = "选择学生", onBack = onBack)
         if (schoolCode.isBlank()) {
@@ -240,7 +267,7 @@ fun StudentSelectionScreen(
                 )
                 Text(
                     text = "请先进入系统配置填写学校编号。",
-                    color = Color(0xFF65748B),
+                    color = HomePageMuted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 10.dp, bottom = 22.dp),
                 )
@@ -298,7 +325,7 @@ fun StudentSelectionScreen(
                     )
                     Text(
                         text = "学校编号：$schoolCode · 共 ${current.response.total} 名学生",
-                        color = Color(0xFF65748B),
+                        color = HomePageMuted,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     OutlinedTextField(
@@ -330,7 +357,7 @@ fun StudentSelectionScreen(
                             item {
                                 Text(
                                     text = if (query.isBlank()) "当前学校暂无可选学生" else "没有匹配的学生",
-                                    color = Color(0xFF65748B),
+                                    color = HomePageMuted,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(30.dp),
@@ -387,7 +414,7 @@ private fun StudentSelectionCard(
                 Text(student.studentName, fontWeight = FontWeight.Bold)
                 Text(
                     text = student.studentNo,
-                    color = Color(0xFF65748B),
+                    color = HomePageMuted,
                     modifier = Modifier.padding(top = 3.dp),
                 )
                 val classText = listOfNotNull(
@@ -397,7 +424,7 @@ private fun StudentSelectionCard(
                 if (classText.isNotEmpty()) {
                     Text(
                         text = classText,
-                        color = Color(0xFF65748B),
+                        color = HomePageMuted,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -405,7 +432,7 @@ private fun StudentSelectionCard(
             }
             Text(
                 text = if (selected) "已选择" else "选择",
-                color = Color(0xFF246BFD),
+                color = HomePageBlue,
                 fontWeight = FontWeight.Bold,
             )
         }

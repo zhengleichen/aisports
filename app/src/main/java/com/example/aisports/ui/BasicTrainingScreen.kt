@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -556,7 +558,7 @@ private fun BasicTrainingCameraContent(
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = 112.dp)
-                    .background(Color(0xCC92400E), RoundedCornerShape(8.dp))
+                    .background(HomePageOrange.copy(alpha = 0.88f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             )
         }
@@ -711,13 +713,13 @@ internal fun ResultSubmissionDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 18.dp)
-                            .background(Color(0xFFE9F0FF), RoundedCornerShape(12.dp))
+                            .background(HomePageBlue.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
                             .padding(14.dp),
                     ) {
                         Text("当前学生", color = Color(0xFF65748B))
                         Text(
                             text = "${selectedStudent.studentName}（${selectedStudent.studentNo}）",
-                            color = Color(0xFF246BFD),
+                            color = HomePageBlue,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 4.dp),
                         )
@@ -752,7 +754,7 @@ internal fun ResultSubmissionDialog(
                             append("成绩已上传")
                             current.recordNo?.let { append("，记录编号：").append(it) }
                         },
-                        color = Color(0xFF15803D),
+                        color = HomePageGreen,
                         modifier = Modifier.padding(top = 12.dp),
                     )
                     SubmissionUiState.Idle -> Unit
@@ -885,33 +887,52 @@ internal fun CameraPermissionScreen(
     onRequestPermission: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xFFF4F7FB))
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "需要摄像头权限",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = "动作识别和运动录像需要使用摄像头。权限只会在运动时使用。",
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
-        )
-        Button(onClick = onRequestPermission) {
-            Text("授权摄像头")
-        }
-        OutlinedButton(onClick = onBack, modifier = Modifier.padding(top = 10.dp)) {
-            Text("返回")
+    HomeStyleBackground(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Card(
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = Color.White.copy(alpha = 0.95f),
+                ),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "需要摄像头权限",
+                        color = HomePageInk,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "动作识别和运动录像需要使用摄像头。权限只会在运动时使用。",
+                        color = HomePageMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
+                    )
+                    Button(
+                        onClick = onRequestPermission,
+                        colors = ButtonDefaults.buttonColors(containerColor = HomePageOrange),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text("授权摄像头", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = onBack, modifier = Modifier.padding(top = 10.dp)) {
+                        Text("返回", color = HomePageBlue)
+                    }
+                }
+            }
         }
     }
 }
-
 @Composable
 internal fun TrainingHeader(
     title: String,
@@ -954,13 +975,13 @@ internal fun TrainingHeader(
 private fun TrainingMetric(label: String, value: String) {
     Column(
         modifier = Modifier
-            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(12.dp))
+            .background(HomePageBlue.copy(alpha = 0.88f), RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.82f),
+            color = Color.White.copy(alpha = 0.92f),
             fontSize = 35.sp,
             lineHeight = 38.sp,
         )
@@ -981,39 +1002,42 @@ internal fun PreparationOverlay(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(horizontal = 28.dp, vertical = 22.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White.copy(alpha = 0.90f))
+            .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(24.dp))
+            .padding(horizontal = 28.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (countdown != null) {
             Text(
                 text = countdown.toString(),
-                color = Color.White,
+                color = HomePageOrange,
                 fontSize = 72.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "保持站稳，准备开始",
-                color = Color.White,
+                color = HomePageInk,
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
             )
         } else {
             Text(
                 text = if (ready) "已进入准备区域" else "请将全身移入画面中央",
-                color = Color.White,
+                color = HomePageInk,
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "站稳后自动进行 3 秒倒计时",
-                color = Color.White,
+                color = HomePageMuted,
                 fontSize = 24.sp,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
     }
 }
-
 @Composable
 internal fun MessagePanel(
     title: String,
@@ -1023,7 +1047,8 @@ internal fun MessagePanel(
 ) {
     Column(
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(22.dp))
+            .border(1.dp, HomePageBlue.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1032,19 +1057,18 @@ internal fun MessagePanel(
                 modifier = Modifier
                     .size(30.dp)
                     .padding(bottom = 8.dp),
-                color = Color.White,
+                color = HomePageBlue,
             )
         }
-        Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(title, color = HomePageInk, fontWeight = FontWeight.Bold)
         Text(
             text = message,
-            color = Color.White.copy(alpha = 0.75f),
+            color = HomePageMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp),
         )
     }
 }
-
 @Composable
 internal fun PoseSkeletonOverlay(points: Map<Int, NormalizedPosePoint>) {
     val connections = remember {

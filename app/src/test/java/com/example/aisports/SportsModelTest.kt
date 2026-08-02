@@ -14,7 +14,7 @@ import org.junit.Test
 
 class SportsModelTest {
     @Test
-    fun catalogContainsCurrentSportsInThreeCategories() {
+    fun catalogContainsCurrentSportsInTwoCategories() {
         assertEquals(
             listOf(
                 "squat",
@@ -24,11 +24,11 @@ class SportsModelTest {
                 "rhythm_dance",
                 "boxing",
                 "space_dodge",
-                "broadcast_exercise_8",
             ),
             SportCatalog.items.map { it.code },
         )
         assertEquals(3, SportCatalog.byCategory(SportCategory.BASIC).size)
+        assertEquals(4, SportCatalog.byCategory(SportCategory.GAME).size)
         assertTrue(SportCatalog.find("squat")!!.implemented)
         assertTrue(SportCatalog.find("fruit_cut")!!.implemented)
     }

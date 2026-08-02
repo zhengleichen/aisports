@@ -27,7 +27,6 @@ import com.example.aisports.ui.HomeScreen
 import com.example.aisports.ui.LeaderboardScreen
 import com.example.aisports.ui.LocalSelectedStudent
 import com.example.aisports.ui.LocalUseFrontCamera
-import com.example.aisports.ui.PlaceholderTrainingScreen
 import com.example.aisports.ui.RhythmDanceTrainingScreen
 import com.example.aisports.ui.SpaceDodgeTrainingScreen
 import com.example.aisports.ui.SportIntroScreen
@@ -314,10 +313,6 @@ fun AiSportsApp(modifier: Modifier = Modifier) {
                         repository = repository,
                         onBack = { navController.popBackStack() },
                         onSubmitted = { navController.popBackStack() },
-                    )
-                    SportType.BROADCAST_EXERCISE -> PlaceholderTrainingScreen(
-                        sport = sport,
-                        onBack = { navController.popBackStack() },
                     )
                 }
             }

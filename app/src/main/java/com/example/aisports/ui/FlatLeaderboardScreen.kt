@@ -65,14 +65,14 @@ import com.example.aisports.model.VisibleLeaderboardPeriods
 internal const val FlatLeaderboardWidth = 1086f
 internal const val FlatLeaderboardHeight = 1448f
 
-internal val FlatInk = Color(0xFF172A46)
-internal val FlatBlue = Color(0xFF2764E7)
+internal val FlatInk = HomePageInk
+internal val FlatBlue = HomePageBlue
 internal val FlatBlueSoft = Color(0xFFEAF2FF)
-internal val FlatMint = Color(0xFF20B486)
-internal val FlatCoral = Color(0xFFFF6B52)
+internal val FlatMint = HomePageGreen
+internal val FlatCoral = HomePageOrange
 internal val FlatYellow = Color(0xFFFFC83D)
-internal val FlatLine = Color(0xFFD7E3F3)
-internal val FlatCanvas = Color(0xFFF7FAFE)
+internal val FlatLine = Color(0xFFD8E8F2)
+internal val FlatCanvas = HomePageGradient[0]
 
 @Composable
 fun LeaderboardScreen(

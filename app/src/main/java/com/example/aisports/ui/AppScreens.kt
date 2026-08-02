@@ -38,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -52,10 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -144,8 +141,6 @@ fun HomeScreen(
                     onTitleTap = ::handleTitleTap,
                     onSportClick = onSportClick,
                 )
-                Spacer(modifier = Modifier.height(160.dp))
-                ReferenceBroadcastSection(onSportClick = onSportClick)
                 Spacer(modifier = Modifier.height(18.dp))
             }
         }
@@ -289,51 +284,6 @@ private fun PixelPerfectHome(
                 onClick = { onSportClick(sport) },
             )
         }
-    }
-}
-
-@Composable
-private fun ReferenceBroadcastSection(
-    onSportClick: (SportDefinition) -> Unit,
-) {
-    val sport = SportCatalog.find("broadcast_exercise_8")
-    ReferenceSection(
-        imageRes = R.drawable.home_reference_broadcast,
-        imageWidth = 934f,
-        imageHeight = 281f,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 34.dp),
-    ) { unit ->
-        if (sport != null) {
-            ReferenceHotspot(
-                modifier = Modifier
-                    .offset(x = unit * 20f, y = unit * 75f)
-                    .size(width = unit * 894f, height = unit * 206f),
-                onClick = { onSportClick(sport) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReferenceSection(
-    imageRes: Int,
-    imageWidth: Float,
-    imageHeight: Float,
-    modifier: Modifier = Modifier,
-    hotspots: @Composable (unit: androidx.compose.ui.unit.Dp) -> Unit,
-) {
-    BoxWithConstraints(
-        modifier = modifier.aspectRatio(imageWidth / imageHeight),
-    ) {
-        Image(
-            painter = painterResource(imageRes),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.matchParentSize(),
-        )
-        hotspots(maxWidth / imageWidth)
     }
 }
 
@@ -572,12 +522,6 @@ private fun sportIntroPalette(sport: SportDefinition): SportIntroPalette = when 
         end = Color(0xFF6C8EF4),
         accent = Color(0xFF4269D0),
         symbol = "星",
-    )
-    SportType.BROADCAST_EXERCISE -> SportIntroPalette(
-        start = Color(0xFF19A997),
-        end = Color(0xFF55C9A7),
-        accent = Color(0xFF1AA58D),
-        symbol = "操",
     )
 }
 
@@ -866,209 +810,9 @@ private fun StatusPanel(
 }
 
 @Composable
-fun PlaceholderTrainingScreen(
-    sport: SportDefinition,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    when (sport.type) {
-        SportType.FRUIT_CUT -> FruitCutPrototype(onBack = onBack, modifier = modifier)
-        SportType.RHYTHM_DANCE -> Unit
-        SportType.BOXING -> Unit
-        SportType.SPACE_DODGE -> Unit
-        SportType.BROADCAST_EXERCISE ->
-            BroadcastPrototype(onBack = onBack, modifier = modifier)
-        SportType.BASIC_ACTION -> Unit
-    }
-}
-
-@Composable
-private fun FruitCutPrototype(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xFF092B2A)),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(Color(0xFFFF7043), radius = size.minDimension * 0.075f, center = Offset(size.width * 0.22f, size.height * 0.34f))
-            drawCircle(Color(0xFFFFCA28), radius = size.minDimension * 0.065f, center = Offset(size.width * 0.70f, size.height * 0.25f))
-            drawCircle(Color(0xFF66BB6A), radius = size.minDimension * 0.07f, center = Offset(size.width * 0.78f, size.height * 0.68f))
-            drawCircle(Color(0xFFAB47BC), radius = size.minDimension * 0.06f, center = Offset(size.width * 0.30f, size.height * 0.72f))
-            drawLine(Color.White.copy(alpha = 0.75f), Offset(size.width * 0.12f, size.height * 0.78f), Offset(size.width * 0.82f, size.height * 0.22f), strokeWidth = 8f)
-        }
-        PrototypeTopOverlay(
-            title = "体感切水果",
-            time = "01:00",
-            score = "0 分",
-            onBack = onBack,
-        )
-        DevelopmentBadge(modifier = Modifier.align(Alignment.Center))
-    }
-}
-
-@Composable
-private fun BroadcastPrototype(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xFF071426)),
-    ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth(0.86f)
-                .height(260.dp)
-                .border(2.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-                .background(Color(0xFF132641), RoundedCornerShape(18.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Canvas(modifier = Modifier.size(62.dp)) {
-                    drawCircle(Color.White.copy(alpha = 0.15f))
-                    val triangle = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(size.width * 0.42f, size.height * 0.30f)
-                        lineTo(size.width * 0.72f, size.height * 0.50f)
-                        lineTo(size.width * 0.42f, size.height * 0.70f)
-                        close()
-                    }
-                    drawPath(triangle, Color.White)
-                }
-                Text(
-                    text = "第八套广播体操视频区域",
-                    color = Color.White,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(24.dp)
-                .size(width = 140.dp, height = 190.dp)
-                .border(2.dp, Color.White, RoundedCornerShape(16.dp))
-                .background(Color(0xFF20354E), RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Canvas(modifier = Modifier.size(54.dp)) {
-                    drawCircle(Color.White.copy(alpha = 0.65f), radius = size.minDimension * 0.18f, center = Offset(size.width / 2, size.height * 0.28f))
-                    drawOval(Color.White.copy(alpha = 0.65f), topLeft = Offset(size.width * 0.20f, size.height * 0.50f), size = Size(size.width * 0.60f, size.height * 0.42f))
-                }
-                Text("摄像头画面", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-            }
-        }
-        PrototypeTopOverlay(
-            title = "第八套广播体操",
-            time = "06:00",
-            score = "0 分",
-            onBack = onBack,
-        )
-        DevelopmentBadge(modifier = Modifier.align(Alignment.Center))
-    }
-}
-
-@Composable
-private fun PrototypeTopOverlay(
-    title: String,
-    time: String,
-    score: String,
-    onBack: () -> Unit,
-) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            MetricPill(label = "倒计时", value = time)
-            MetricPill(label = "分数", value = score)
-        }
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onBack) {
-                Text("‹ 返回", color = Color.White)
-            }
-            Text(
-                text = title,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MetricPill(label: String, value: String) {
-    Column(
-        modifier = Modifier
-            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = label,
-            color = Color.White.copy(alpha = 0.82f),
-            fontSize = 35.sp,
-            lineHeight = 38.sp,
-        )
-        Text(
-            text = value,
-            color = Color.White,
-            fontSize = 56.sp,
-            lineHeight = 60.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-@Composable
-private fun DevelopmentBadge(modifier: Modifier = Modifier) {
-    Text(
-        text = "功能开发中 · 当前为页面预览",
-        color = Color(0xFF713F12),
-        fontWeight = FontWeight.Bold,
-        modifier = modifier
-            .background(Color(0xFFFFE59A), RoundedCornerShape(16.dp))
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-    )
-}
-
-@Composable
 fun SimpleTopBar(
     title: String,
     onBack: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.White)
-            .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onBack) {
-            Text("‹ 返回")
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = DarkText,
-            modifier = Modifier.padding(start = 4.dp),
-        )
-    }
+    HomeStyleTopBar(title = title, onBack = onBack)
 }

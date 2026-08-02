@@ -17,6 +17,7 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -442,7 +443,7 @@ private fun FruitCutCameraContent(
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = 68.dp)
-                    .background(Color(0xCC92400E), RoundedCornerShape(8.dp))
+                    .background(HomePageOrange.copy(alpha = 0.88f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -456,7 +457,7 @@ private fun FruitCutCameraContent(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .background(Color.Black.copy(alpha = 0.64f), RoundedCornerShape(8.dp))
+                    .background(HomePageBlue.copy(alpha = 0.84f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
@@ -732,7 +733,7 @@ private fun FruitGameOverlay(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.54f))
+                .background(HomePageBlue.copy(alpha = 0.84f))
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -773,7 +774,7 @@ private fun FruitGameOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.62f))
+                    .background(HomePageBlue.copy(alpha = 0.84f))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -829,28 +830,28 @@ private fun FruitPreparationOverlay(
 ) {
     Column(
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.90f), RoundedCornerShape(24.dp)).border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(24.dp))
             .padding(horizontal = 28.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (countdown != null) {
             Text(
                 text = countdown.toString(),
-                color = Color.White,
+                color = HomePageOrange,
                 fontSize = 64.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Text("双手准备，游戏即将开始", color = Color.White, fontSize = 20.sp)
+            Text("双手准备，游戏即将开始", color = HomePageInk, fontSize = 20.sp)
         } else {
             Text(
                 text = if (ready) "准备完成" else "请将上半身和双手移入画面",
-                color = Color.White,
+                color = HomePageInk,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "站稳后自动进行 3 秒倒计时",
-                color = Color.White.copy(alpha = 0.78f),
+                color = HomePageMuted,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
