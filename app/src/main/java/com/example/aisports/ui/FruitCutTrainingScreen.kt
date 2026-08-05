@@ -586,11 +586,13 @@ private fun FruitGameCanvas(
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFlyingFruit(item: FlyingFruit) {
     val center = Offset(item.x * size.width, item.y * size.height)
     val radius = item.radius * size.minDimension * 1.2f
-    drawCircle(
-        color = if (item.type == FruitObjectType.BOMB) Color(0x66FF3B30) else Color.Black.copy(0.24f),
-        radius = radius * 0.92f,
-        center = center + Offset(0f, radius * 0.13f),
-    )
+    if (item.type != FruitObjectType.BANANA) {
+        drawCircle(
+            color = if (item.type == FruitObjectType.BOMB) Color(0x66FF3B30) else Color.Black.copy(0.24f),
+            radius = radius * 0.92f,
+            center = center + Offset(0f, radius * 0.13f),
+        )
+    }
     rotate(item.rotationDegrees, pivot = center) {
         drawCanvasFruit(item.type, center, radius)
     }

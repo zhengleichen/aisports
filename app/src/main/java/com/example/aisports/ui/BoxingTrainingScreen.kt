@@ -45,12 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -171,7 +168,9 @@ private fun BoxingCameraContent(
     val videoCapture = remember { VideoCapture.withOutput(recorder) }
     val pointsState = remember { mutableStateOf<Map<Int, NormalizedPosePoint>>(emptyMap()) }
     val engine = remember { BoxingGameEngine() }
+    val hitSoundPlayer = remember(context) { BoxingHitSoundPlayer(context.applicationContext) }
     var gameSnapshot by remember { mutableStateOf(BoxingGameSnapshot()) }
+    var playedHitCount by remember { mutableIntStateOf(0) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     var cameraBound by remember { mutableStateOf(false) }
     var recordingSupported by remember { mutableStateOf(true) }
@@ -198,6 +197,7 @@ private fun BoxingCameraContent(
             runCatching { activeRecording?.stop() }
             currentVideoFile?.delete()
             poseDetector.close()
+            hitSoundPlayer.release()
             cameraExecutor.shutdown()
         }
     }
@@ -244,8 +244,8 @@ private fun BoxingCameraContent(
                 misses = stats.misses,
                 leftPunches = stats.leftPunches,
                 rightPunches = stats.rightPunches,
-                guards = stats.guards,
-                ducks = stats.ducks,
+                guards = 0,
+                ducks = 0,
                 maxCombo = stats.maxCombo,
             ),
         )
@@ -341,6 +341,16 @@ private fun BoxingCameraContent(
             val sessionElapsedMs =
                 (SystemClock.elapsedRealtime() - sessionStartedAtMs).coerceAtLeast(0L)
             gameSnapshot = engine.updatePose(pointsState.value, sessionElapsedMs)
+        }
+    }
+
+    LaunchedEffect(gameSnapshot.stats.hits) {
+        val currentCount = gameSnapshot.stats.hits
+        if (currentCount == 0) {
+            playedHitCount = 0
+        } else if (currentCount > playedHitCount) {
+            hitSoundPlayer.play(currentCount - playedHitCount)
+            playedHitCount = currentCount
         }
     }
 
@@ -579,8 +589,8 @@ private fun BoxingGameCanvas(
                 )
             }
             snapshot.impact?.let(::drawBoxingImpact)
-            drawTrackedGlove(points[PoseLandmark.LEFT_WRIST], Color(0xFF16D7F4))
-            drawTrackedGlove(points[PoseLandmark.RIGHT_WRIST], Color(0xFFFF5F6D))
+            drawTrackedGlove(points[PoseLandmark.LEFT_WRIST], Color(0xFFFFB13B))
+            drawTrackedGlove(points[PoseLandmark.RIGHT_WRIST], Color(0xFFFFB13B))
         }
     }
 }
@@ -592,33 +602,19 @@ private fun DrawScope.drawBoxingTarget(
     val center = Offset(target.x * size.width, target.y * size.height)
     val scale = 0.55f + target.progress * 0.75f
     val alpha = if (isOldest) 1f else 0.48f
-    when (target.type) {
-        BoxingTargetType.LEFT_PUNCH -> drawPunchTarget(
-            center = center,
-            radius = size.minDimension * 0.105f * scale,
-            color = Color(0xFF16D7F4),
-            letter = 'L',
-            alpha = alpha,
-            emphasized = isOldest,
-        )
-        BoxingTargetType.RIGHT_PUNCH -> drawPunchTarget(
-            center = center,
-            radius = size.minDimension * 0.105f * scale,
-            color = Color(0xFFFF5F6D),
-            letter = 'R',
-            alpha = alpha,
-            emphasized = isOldest,
-        )
-        BoxingTargetType.GUARD -> drawGuardTarget(center, scale, alpha, isOldest)
-        BoxingTargetType.DUCK -> drawDuckTarget(center, scale, alpha, isOldest)
-    }
+    drawPunchTarget(
+        center = center,
+        radius = size.minDimension * 0.105f * scale,
+        color = Color(0xFFFFB13B),
+        alpha = alpha,
+        emphasized = isOldest,
+    )
 }
 
 private fun DrawScope.drawPunchTarget(
     center: Offset,
     radius: Float,
     color: Color,
-    letter: Char,
     alpha: Float,
     emphasized: Boolean,
 ) {
@@ -645,115 +641,16 @@ private fun DrawScope.drawPunchTarget(
         center = center,
         style = Stroke(width = 2.dp.toPx()),
     )
-    drawTargetLetter(center, radius, letter, Color.White.copy(alpha = alpha))
-}
-
-private fun DrawScope.drawTargetLetter(
-    center: Offset,
-    radius: Float,
-    letter: Char,
-    color: Color,
-) {
-    val stroke = radius * 0.12f
-    val left = center.x - radius * 0.22f
-    val top = center.y - radius * 0.42f
-    val bottom = center.y + radius * 0.42f
-    drawLine(color, Offset(left, top), Offset(left, bottom), stroke, StrokeCap.Round)
-    if (letter == 'L') {
-        drawLine(color, Offset(left, bottom), Offset(center.x + radius * 0.30f, bottom), stroke, StrokeCap.Round)
-    } else {
-        val loop = Path().apply {
-            moveTo(left, top)
-            cubicTo(center.x + radius * 0.40f, top, center.x + radius * 0.40f, center.y, left, center.y)
-        }
-        drawPath(loop, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
-        drawLine(color, Offset(left, center.y), Offset(center.x + radius * 0.38f, bottom), stroke, StrokeCap.Round)
-    }
-}
-
-private fun DrawScope.drawGuardTarget(
-    center: Offset,
-    scale: Float,
-    alpha: Float,
-    emphasized: Boolean,
-) {
-    val width = size.minDimension * 0.23f * scale
-    val height = width * 1.05f
-    val shield = Path().apply {
-        moveTo(center.x, center.y - height * 0.52f)
-        lineTo(center.x + width * 0.52f, center.y - height * 0.30f)
-        lineTo(center.x + width * 0.43f, center.y + height * 0.22f)
-        quadraticTo(center.x, center.y + height * 0.61f, center.x, center.y + height * 0.61f)
-        quadraticTo(center.x, center.y + height * 0.61f, center.x - width * 0.43f, center.y + height * 0.22f)
-        lineTo(center.x - width * 0.52f, center.y - height * 0.30f)
-        close()
-    }
-    drawPath(shield, Color(0xFF5CE1A3).copy(alpha = 0.24f * alpha))
-    drawPath(
-        shield,
-        Color.White.copy(alpha = if (emphasized) 0.96f else 0.45f),
-        style = Stroke(width = if (emphasized) 4.dp.toPx() else 2.dp.toPx()),
+    drawCircle(
+        color = Color.White.copy(alpha = 0.92f * alpha),
+        radius = radius * 0.22f,
+        center = center,
     )
-    val gloveRadius = width * 0.17f
-    listOf(-1f, 1f).forEach { direction ->
-        val gloveCenter = center + Offset(direction * width * 0.20f, -height * 0.03f)
-        drawCircle(Color(0xFF5CE1A3).copy(alpha = alpha), gloveRadius, gloveCenter)
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.88f * alpha),
-            topLeft = gloveCenter + Offset(-gloveRadius * 0.62f, gloveRadius * 0.55f),
-            size = Size(gloveRadius * 1.24f, gloveRadius * 0.58f),
-            cornerRadius = CornerRadius(gloveRadius * 0.18f),
-        )
-    }
-    drawLine(
-        color = Color.White.copy(alpha = 0.88f * alpha),
-        start = center + Offset(0f, height * 0.30f),
-        end = center + Offset(0f, height * 0.08f),
-        strokeWidth = 3.dp.toPx(),
-        cap = StrokeCap.Round,
+    drawCircle(
+        color = color.copy(alpha = 0.90f * alpha),
+        radius = radius * 0.09f,
+        center = center,
     )
-}
-
-private fun DrawScope.drawDuckTarget(
-    center: Offset,
-    scale: Float,
-    alpha: Float,
-    emphasized: Boolean,
-) {
-    val width = size.width * 0.84f
-    val height = size.minDimension * 0.095f * scale
-    val left = center.x - width / 2f
-    val top = center.y - height / 2f
-    drawRoundRect(
-        brush = Brush.linearGradient(
-            listOf(Color(0xFFFF3D38).copy(alpha = 0.92f * alpha), Color(0xFFFFB02E).copy(alpha = 0.92f * alpha)),
-            start = Offset(left, center.y),
-            end = Offset(left + width, center.y),
-        ),
-        topLeft = Offset(left, top),
-        size = Size(width, height),
-        cornerRadius = CornerRadius(height * 0.18f),
-    )
-    drawRoundRect(
-        color = Color.White.copy(alpha = if (emphasized) 0.96f else 0.40f),
-        topLeft = Offset(left, top),
-        size = Size(width, height),
-        cornerRadius = CornerRadius(height * 0.18f),
-        style = Stroke(width = if (emphasized) 4.dp.toPx() else 2.dp.toPx()),
-    )
-    repeat(5) { index ->
-        val x = left + width * (0.18f + index * 0.16f)
-        val chevron = Path().apply {
-            moveTo(x - height * 0.20f, center.y - height * 0.13f)
-            lineTo(x, center.y + height * 0.16f)
-            lineTo(x + height * 0.20f, center.y - height * 0.13f)
-        }
-        drawPath(
-            chevron,
-            Color.White.copy(alpha = 0.88f * alpha),
-            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
-        )
-    }
 }
 
 private fun DrawScope.drawTrackedGlove(point: NormalizedPosePoint?, color: Color) {
@@ -768,12 +665,7 @@ private fun DrawScope.drawTrackedGlove(point: NormalizedPosePoint?, color: Color
 private fun DrawScope.drawBoxingImpact(impact: BoxingImpact) {
     val center = Offset(impact.x * size.width, impact.y * size.height)
     val radius = size.minDimension * (0.08f + (1f - impact.alpha) * 0.12f)
-    val color = when (impact.type) {
-        BoxingTargetType.LEFT_PUNCH -> Color(0xFF16D7F4)
-        BoxingTargetType.RIGHT_PUNCH -> Color(0xFFFF5F6D)
-        BoxingTargetType.GUARD -> Color(0xFF5CE1A3)
-        BoxingTargetType.DUCK -> Color(0xFFFFB02E)
-    }
+    val color = Color(0xFFFFB13B)
     drawCircle(color.copy(alpha = impact.alpha * 0.58f), radius, center, style = Stroke(5.dp.toPx()))
     repeat(12) { index ->
         val angle = Math.PI * 2.0 * index / 12.0

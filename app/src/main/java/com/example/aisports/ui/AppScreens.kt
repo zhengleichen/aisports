@@ -720,7 +720,7 @@ private fun SportChallengeTip(
         !sport.implemented -> "当前版本开放页面预览，识别、计分与成绩上传功能即将上线。"
         sport.type == SportType.FRUIT_CUT -> "固定 1 分钟挑战 · 切中水果得分，避开炸弹并保持连击。"
         sport.type == SportType.RHYTHM_DANCE -> "固定 1 分钟挑战 · 跟随音符完成脚步、抬膝和跳跃动作。"
-        sport.type == SportType.BOXING -> "固定 1 分钟挑战 · 根据提示完成出拳、格挡和下蹲动作。"
+        sport.type == SportType.BOXING -> "固定 1 分钟挑战 · 根据目标位置连续完成左右出拳。"
         sport.type == SportType.SPACE_DODGE -> "固定 1 分钟挑战 · 左右闪避、下蹲或跳跃躲开障碍。"
         else -> "跟随标准示范完成动作，保持全身位于摄像头画面内。"
     }

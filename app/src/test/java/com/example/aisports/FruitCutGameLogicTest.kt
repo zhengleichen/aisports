@@ -6,6 +6,7 @@ import com.example.aisports.ui.FruitObjectType
 import com.example.aisports.ui.SwipeDirection
 import com.example.aisports.ui.classifySwipeDirection
 import com.example.aisports.ui.segmentIntersectsCircle
+import com.example.aisports.ui.spawnRadius
 import com.google.mlkit.vision.pose.PoseLandmark
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -14,6 +15,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FruitCutGameLogicTest {
+    @Test
+    fun fruitTypesUseDistinctSizes() {
+        assertTrue(FruitObjectType.TANGERINE.spawnRadius < FruitObjectType.APPLE.spawnRadius)
+        assertTrue(FruitObjectType.APPLE.spawnRadius < FruitObjectType.BANANA.spawnRadius)
+        assertTrue(FruitObjectType.BANANA.spawnRadius < FruitObjectType.WATERMELON.spawnRadius)
+    }
+
     @Test
     fun classifiesHorizontalVerticalAndDiagonalSwipes() {
         assertEquals(SwipeDirection.HORIZONTAL, classifySwipeDirection(0.3f, 0.05f))

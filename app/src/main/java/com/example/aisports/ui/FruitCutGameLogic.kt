@@ -18,6 +18,15 @@ internal enum class FruitObjectType {
     BOMB,
 }
 
+internal val FruitObjectType.spawnRadius: Float
+    get() = when (this) {
+        FruitObjectType.APPLE -> 0.057f
+        FruitObjectType.TANGERINE -> 0.050f
+        FruitObjectType.WATERMELON -> 0.068f
+        FruitObjectType.BANANA -> 0.063f
+        FruitObjectType.BOMB -> 0.062f
+    }
+
 internal enum class FruitCutHand {
     LEFT,
     RIGHT,
@@ -374,7 +383,7 @@ internal class FruitCutGameEngine(
             type = type,
             x = startX,
             y = 1.08f,
-            radius = if (type == FruitObjectType.BOMB) 0.062f else 0.058f,
+            radius = type.spawnRadius,
             velocityX = horizontalVelocity,
             velocityY = -(1.05f + random.nextFloat() * 0.20f),
             rotationDegrees = random.nextFloat() * 360f,

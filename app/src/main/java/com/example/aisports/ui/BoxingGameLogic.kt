@@ -2,21 +2,11 @@ package com.example.aisports.ui
 
 import com.example.aisports.NormalizedPosePoint
 import com.google.mlkit.vision.pose.PoseLandmark
-import kotlin.math.abs
-import kotlin.math.acos
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-internal enum class BoxingTargetType {
-    LEFT_PUNCH,
-    RIGHT_PUNCH,
-    GUARD,
-    DUCK,
-}
-
 internal data class BoxingTarget(
     val id: Long,
-    val type: BoxingTargetType,
     val x: Float,
     val y: Float,
     val spawnedAtMs: Long,
@@ -29,22 +19,17 @@ internal data class BoxingStats(
     val misses: Int = 0,
     val leftPunches: Int = 0,
     val rightPunches: Int = 0,
-    val guards: Int = 0,
-    val ducks: Int = 0,
     val maxCombo: Int = 0,
 )
 
 internal data class BoxingPoseStatus(
     val ready: Boolean = false,
     val visible: Boolean = false,
-    val guarding: Boolean = false,
-    val ducking: Boolean = false,
 )
 
 internal data class BoxingImpact(
     val x: Float,
     val y: Float,
-    val type: BoxingTargetType,
     val alpha: Float = 1f,
 )
 
@@ -60,6 +45,18 @@ internal data class BoxingGameSnapshot(
 internal class BoxingGameEngine(
     private val random: Random = Random.Default,
 ) {
+    private enum class PunchHand {
+        LEFT,
+        RIGHT,
+    }
+
+    private data class HeadAnchor(
+        val centerX: Float,
+        val noseY: Float,
+        val shoulderY: Float,
+        val shoulderWidth: Float,
+    )
+
     private data class HandPoint(
         val x: Float,
         val y: Float,
@@ -85,8 +82,7 @@ internal class BoxingGameEngine(
     private var nextSpawnAtMs = FIRST_TARGET_MS
     private var previousLeftWrist: HandPoint? = null
     private var previousRightWrist: HandPoint? = null
-    private var guardActive = false
-    private var duckActive = false
+    private var latestHeadAnchor: HeadAnchor? = null
     private var poseStatus = BoxingPoseStatus()
     private var impact: BoxingImpact? = null
     private var impactExpiresAtMs = 0L
@@ -101,8 +97,7 @@ internal class BoxingGameEngine(
         nextSpawnAtMs = FIRST_TARGET_MS
         previousLeftWrist = null
         previousRightWrist = null
-        guardActive = false
-        duckActive = false
+        latestHeadAnchor = null
         poseStatus = BoxingPoseStatus()
         impact = null
         impactExpiresAtMs = 0L
@@ -112,9 +107,9 @@ internal class BoxingGameEngine(
     }
 
     fun advance(sessionElapsedMs: Long): BoxingGameSnapshot {
-        while (sessionElapsedMs >= nextSpawnAtMs) {
+        if (targets.isEmpty() && sessionElapsedMs >= nextSpawnAtMs) {
             spawnTarget(nextSpawnAtMs)
-            nextSpawnAtMs += TARGET_INTERVAL_MS
+            nextSpawnAtMs = NO_TARGET_SCHEDULED
         }
 
         var missed = 0
@@ -134,6 +129,7 @@ internal class BoxingGameEngine(
             currentCombo = 0
             feedback = "漏掉"
             feedbackExpiresAtMs = sessionElapsedMs + FEEDBACK_DURATION_MS
+            spawnTarget(sessionElapsedMs)
         }
         if (feedback != null && sessionElapsedMs >= feedbackExpiresAtMs) {
             feedback = null
@@ -153,61 +149,48 @@ internal class BoxingGameEngine(
     ): BoxingGameSnapshot {
         val analysis = analyzePose(points, sessionElapsedMs)
         poseStatus = analysis.status
-        val justGuarded = analysis.status.guarding && !guardActive
-        val justDucked = analysis.status.ducking && !duckActive
-        guardActive = analysis.status.guarding
-        duckActive = analysis.status.ducking
 
         val target = targets.firstOrNull()
         if (target != null && target.progress >= ACTIVE_PROGRESS) {
-            val hit = when (target.type) {
-                BoxingTargetType.LEFT_PUNCH -> motionHitsTarget(analysis.leftMotion, target)
-                BoxingTargetType.RIGHT_PUNCH -> motionHitsTarget(analysis.rightMotion, target)
-                BoxingTargetType.GUARD -> justGuarded
-                BoxingTargetType.DUCK -> justDucked
+            val punchHand = when {
+                motionHitsTarget(analysis.leftMotion, target) -> PunchHand.LEFT
+                motionHitsTarget(analysis.rightMotion, target) -> PunchHand.RIGHT
+                else -> null
             }
-            if (hit) resolveHit(target, sessionElapsedMs)
+            if (punchHand != null) resolveHit(target, punchHand, sessionElapsedMs)
         }
         return snapshot()
     }
 
     internal fun addTargetForTest(target: BoxingTarget) {
+        targets.clear()
         targets += target
+        nextSpawnAtMs = NO_TARGET_SCHEDULED
     }
 
     private fun spawnTarget(spawnedAtMs: Long) {
-        val type = when (random.nextInt(10)) {
-            in 0..2 -> BoxingTargetType.LEFT_PUNCH
-            in 3..5 -> BoxingTargetType.RIGHT_PUNCH
-            in 6..7 -> BoxingTargetType.GUARD
-            else -> BoxingTargetType.DUCK
-        }
-        val jitterX = (random.nextFloat() - 0.5f) * 0.06f
-        val jitterY = (random.nextFloat() - 0.5f) * 0.12f
-        val x = when (type) {
-            BoxingTargetType.LEFT_PUNCH -> 0.27f + jitterX
-            BoxingTargetType.RIGHT_PUNCH -> 0.73f + jitterX
-            BoxingTargetType.GUARD,
-            BoxingTargetType.DUCK,
-            -> 0.50f
-        }
-        val y = when (type) {
-            BoxingTargetType.LEFT_PUNCH,
-            BoxingTargetType.RIGHT_PUNCH,
-            -> 0.38f + jitterY
-            BoxingTargetType.GUARD -> 0.39f
-            BoxingTargetType.DUCK -> 0.34f
-        }
+        val head = latestHeadAnchor
+        val centerX = head?.centerX ?: 0.50f
+        val noseY = head?.noseY ?: 0.22f
+        val shoulderY = head?.shoulderY ?: 0.34f
+        val shoulderWidth = head?.shoulderWidth ?: 0.18f
+        val side = if (random.nextBoolean()) -1f else 1f
+        val horizontalOffset = shoulderWidth * (0.55f + random.nextFloat() * 0.35f)
+        val headHeight = (shoulderY - noseY).coerceIn(0.06f, 0.24f)
+        val verticalOffset = headHeight * (-0.20f + random.nextFloat() * 0.90f)
         targets += BoxingTarget(
             id = nextTargetId++,
-            type = type,
-            x = x,
-            y = y,
+            x = (centerX + side * horizontalOffset).coerceIn(0.10f, 0.90f),
+            y = (noseY + verticalOffset).coerceIn(0.08f, 0.48f),
             spawnedAtMs = spawnedAtMs,
         )
     }
 
-    private fun resolveHit(target: BoxingTarget, sessionElapsedMs: Long) {
+    private fun resolveHit(
+        target: BoxingTarget,
+        punchHand: PunchHand,
+        sessionElapsedMs: Long,
+    ) {
         targets.removeAll { it.id == target.id }
         val comboBonus = minOf(currentCombo, 10) * COMBO_BONUS
         val points = HIT_SCORE + comboBonus
@@ -215,16 +198,15 @@ internal class BoxingGameEngine(
         stats = stats.copy(
             score = stats.score + points,
             hits = stats.hits + 1,
-            leftPunches = stats.leftPunches + if (target.type == BoxingTargetType.LEFT_PUNCH) 1 else 0,
-            rightPunches = stats.rightPunches + if (target.type == BoxingTargetType.RIGHT_PUNCH) 1 else 0,
-            guards = stats.guards + if (target.type == BoxingTargetType.GUARD) 1 else 0,
-            ducks = stats.ducks + if (target.type == BoxingTargetType.DUCK) 1 else 0,
+            leftPunches = stats.leftPunches + if (punchHand == PunchHand.LEFT) 1 else 0,
+            rightPunches = stats.rightPunches + if (punchHand == PunchHand.RIGHT) 1 else 0,
             maxCombo = maxOf(stats.maxCombo, currentCombo),
         )
-        feedback = "${target.type.feedbackLabel} +$points"
+        feedback = "\u547D\u4E2D +$points"
         feedbackExpiresAtMs = sessionElapsedMs + FEEDBACK_DURATION_MS
-        impact = BoxingImpact(target.x, target.y, target.type)
+        impact = BoxingImpact(target.x, target.y)
         impactExpiresAtMs = sessionElapsedMs + IMPACT_DURATION_MS
+        spawnTarget(sessionElapsedMs)
     }
 
     private fun motionHitsTarget(motion: HandMotion?, target: BoxingTarget): Boolean {
@@ -281,24 +263,20 @@ internal class BoxingGameEngine(
         val shoulderCenterX = (leftShoulder.x + rightShoulder.x) / 2f
         val shoulderCenterY = (leftShoulder.y + rightShoulder.y) / 2f
         val hipCenterX = (leftHip.x + rightHip.x) / 2f
-        val hipCenterY = (leftHip.y + rightHip.y) / 2f
         val centerX = (shoulderCenterX + hipCenterX) / 2f
         val bodyHeight = maxOf(leftAnkle.y, rightAnkle.y) - nose.y
-        val shoulderWidth = abs(leftShoulder.x - rightShoulder.x).coerceAtLeast(0.10f)
         val ready = bodyHeight in 0.40f..0.92f &&
             centerX in 0.24f..0.76f &&
             nose.y > 0.03f &&
             maxOf(leftAnkle.y, rightAnkle.y) < 0.98f
 
-        val guarding = leftWrist.y <= leftElbow.y + 0.02f &&
-            rightWrist.y <= rightElbow.y + 0.02f &&
-            abs(leftWrist.x - shoulderCenterX) <= shoulderWidth * 1.25f &&
-            abs(rightWrist.x - shoulderCenterX) <= shoulderWidth * 1.25f
-        val leftKneeAngle = poseAngleDegrees(leftHip, leftKnee, leftAnkle)
-        val rightKneeAngle = poseAngleDegrees(rightHip, rightKnee, rightAnkle)
-        val ducking = leftKneeAngle <= DUCK_KNEE_ANGLE &&
-            rightKneeAngle <= DUCK_KNEE_ANGLE &&
-            hipCenterY > shoulderCenterY + bodyHeight * 0.16f
+        latestHeadAnchor = HeadAnchor(
+            centerX = (nose.x * 2f + shoulderCenterX) / 3f,
+            noseY = nose.y,
+            shoulderY = shoulderCenterY,
+            shoulderWidth = kotlin.math.abs(leftShoulder.x - rightShoulder.x)
+                .coerceIn(0.10f, 0.35f),
+        )
 
         val currentLeft = HandPoint(leftWrist.x, leftWrist.y, timestampMs)
         val currentRight = HandPoint(rightWrist.x, rightWrist.y, timestampMs)
@@ -310,8 +288,6 @@ internal class BoxingGameEngine(
             status = BoxingPoseStatus(
                 ready = ready,
                 visible = true,
-                guarding = guarding,
-                ducking = ducking,
             ),
             leftMotion = leftMotion,
             rightMotion = rightMotion,
@@ -321,8 +297,6 @@ internal class BoxingGameEngine(
     private fun invisiblePose(): PoseAnalysis {
         previousLeftWrist = null
         previousRightWrist = null
-        guardActive = false
-        duckActive = false
         return PoseAnalysis(BoxingPoseStatus(), null, null)
     }
 
@@ -351,43 +325,16 @@ internal class BoxingGameEngine(
     private companion object {
         const val MIN_LANDMARK_SCORE = 0.25f
         const val FIRST_TARGET_MS = 700L
-        const val TARGET_INTERVAL_MS = 1_350L
+        const val NO_TARGET_SCHEDULED = Long.MAX_VALUE
         const val TARGET_LIFETIME_MS = 2_500L
         const val ACTIVE_PROGRESS = 0.22f
         const val TARGET_HIT_RADIUS = 0.085f
         const val TARGET_GROWTH_PADDING = 0.035f
         const val MIN_PUNCH_DISTANCE = 0.018f
         const val MIN_PUNCH_SPEED = 0.32f
-        const val DUCK_KNEE_ANGLE = 138f
         const val HIT_SCORE = 100
         const val COMBO_BONUS = 10
         const val FEEDBACK_DURATION_MS = 620L
         const val IMPACT_DURATION_MS = 430L
     }
-}
-
-private val BoxingTargetType.feedbackLabel: String
-    get() = when (this) {
-        BoxingTargetType.LEFT_PUNCH -> "左拳"
-        BoxingTargetType.RIGHT_PUNCH -> "右拳"
-        BoxingTargetType.GUARD -> "格挡"
-        BoxingTargetType.DUCK -> "闪避"
-    }
-
-private fun poseAngleDegrees(
-    first: NormalizedPosePoint,
-    vertex: NormalizedPosePoint,
-    third: NormalizedPosePoint,
-): Float {
-    val firstX = first.x - vertex.x
-    val firstY = first.y - vertex.y
-    val thirdX = third.x - vertex.x
-    val thirdY = third.y - vertex.y
-    val denominator = sqrt(
-        (firstX * firstX + firstY * firstY) *
-            (thirdX * thirdX + thirdY * thirdY),
-    )
-    if (denominator <= 0.000001f) return 180f
-    val cosine = ((firstX * thirdX + firstY * thirdY) / denominator).coerceIn(-1f, 1f)
-    return Math.toDegrees(acos(cosine).toDouble()).toFloat()
 }
