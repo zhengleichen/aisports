@@ -15,3 +15,5 @@ local.properties
 *.apk
 /app/debug/
 /.trae/
+# 或者只忽略这个特定目录下的
+app/debug/*.apk
